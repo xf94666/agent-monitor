@@ -3,7 +3,7 @@
 Option Explicit
 Dim shell, nodeExe, monitorDir, monitorJs, cmd
 Set shell = CreateObject("WScript.Shell")
-monitorDir = "C:\Users\user\AppData\Local\Doubao\agent-monitor"
+monitorDir = "<repo>"
 nodeExe = "C:\Users\user\.workbuddy\binaries\node\versions\22.22.2-6\node.exe"
 monitorJs = monitorDir & "\monitor.mjs"
 shell.CurrentDirectory = monitorDir
