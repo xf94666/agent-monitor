@@ -123,6 +123,22 @@
   .step .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
   .step .who { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
   .history { margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+
+  /* 监督者状态条（对齐 index.html，浅色主题：独立巡检，不进步骤计数/计时/超时告警） */
+  .sup-bar { display: inline-flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin: 2px 0 9px; padding: 5px 11px; border-radius: 999px; border: 1px solid #c7d2fe; background: #eef2ff; color: #3730a3; font-size: 12px; line-height: 1.5; }
+  .sup-bar b { font-weight: 700; }
+  .sup-bar .sup-label { font-weight: 600; }
+  .sup-bar.done { border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }
+  .sup-bar.blocked { border-color: #fecaca; background: #fef2f2; color: #b42323; }
+  .sup-bar.waiting { border-color: #fde68a; background: #fffbeb; color: #92600a; }
+
+  /* 超预估两级底色 + 介入徽标（阈值/文案与 index.html 一致） */
+  .flag.call { flex: 0 0 auto; font-size: 10.5px; padding: 0 6px; border-radius: 5px; line-height: 1.6; font-weight: 700; color: #b42323; background: #fdecec; border: 1px solid #e9a0a0; }
+  .step-over { background: #fdf1df; border: 1px solid #f1c98a; border-radius: 10px; }
+  .step-over.over-big { background: #ffe5e5; border-color: #e07a7a; }
+  .item-timing.over { color: #a86400; font-weight: 800; }
+  .item-timing.over-big { color: #b42323; font-weight: 900; }
+
   .empty { margin: 36px 0; text-align: center; color: var(--muted); font-size: 14px; }
   .who-foot { padding: 10px 16px 22px; text-align: center; color: var(--muted); font-size: 12px; }
 </style>
@@ -165,9 +181,11 @@
   var USR = 'agent_monitor_user_v1';
   var STATUS = {
     planning: ['规划中', 'st-plan'], running: ['进行中', 'st-run'], waiting: ['等待中', 'st-wait'],
-    completing: ['收尾中', 'st-run'], completed: ['已完成', 'st-done'], error: ['异常', 'st-err']
+    completing: ['收尾中', 'st-run'], completed: ['已完成', 'st-done'], stalled: ['已中断', 'st-stall'], error: ['异常', 'st-err']
   };
   var ACTIVE = { planning: 1, running: 1, waiting: 1, completing: 1 };
+  // 服务端 3 分钟无更新且无活跃 runs 心跳即标记 stalled；客户端仅作兜底，不使用 45 秒硬编码。
+  var STALL_FALLBACK_MS = 3 * 60000;
   var $ = function (id) { return document.getElementById(id); };
   var token = '';
   var user = null;
@@ -208,6 +226,73 @@
     var parentIds = {};
     steps.forEach(function (s) { if (s && s.parent) parentIds[s.parent] = 1; });
     return steps.filter(function (s) { return s && !parentIds[s.id]; });
+  }
+
+  // ── 监督者识别（与 index.html 现有 helper 原样对齐）──────────────
+  function isNum(v) { return v != null && Number.isFinite(Number(v)); }
+  function isSupervisorName(name) {
+    var n = String(name || '').trim();
+    return n === '监督者' || /^supervisor$/i.test(n);
+  }
+  function isSupervisorStepRole(s) {
+    return String((s && (s.role || '')) || '').toLowerCase() === 'supervisor' || !!(s && s.supervisor === true);
+  }
+  function isSupervisorStep(s) {
+    return !!(s && (isSupervisorStepRole(s) || isSupervisorName(s.agent)));
+  }
+
+  // ── 超预估分级（阈值/文案与 index.html 一致）──────────────────────
+  // 黄 = 刚超过预估；红 = 比预估多 4 分钟，或总耗时达到预估的 1.5 倍（先到哪个算哪个）。
+  function overrunIsRed(overMs, elapsedMs, estMs) {
+    return overMs >= 4 * 60000 || elapsedMs >= estMs * 1.5;
+  }
+  function overMinutes(elapsedMs, estMin) {
+    var est = Number(estMin) || 0;
+    var elapsed = Number(elapsedMs) || 0;
+    if (!(est > 0) || elapsed <= est * 60000) return null;
+    return Math.max(1, Math.round((elapsed - est * 60000) / 60000));
+  }
+  function overrunInfo(actualMin, estimateMin) {
+    var a = Number(actualMin), e = Number(estimateMin);
+    if (!(a > 0 && e > 0) || a <= e) return null;
+    var over = a - e, ratio = a / e;
+    var big = over >= 4 || ratio >= 1.5;
+    return { level: big ? 'big' : 'slight', cls: big ? 'over-big' : 'over', over: over };
+  }
+  function stepOverClass(elapsedMs, estMin) {
+    var est = Number(estMin) || 0;
+    if (!(est > 0)) return '';
+    var elapsed = Math.max(0, Number(elapsedMs) || 0);
+    var n = overMinutes(elapsed, estMin);
+    if (n == null) return '';
+    var estMs = est * 60000;
+    return overrunIsRed(elapsed - estMs, elapsed, estMs) ? 'over over-big' : 'over';
+  }
+  function cardOverClass(elapsedMs, estMin) {
+    var cls = stepOverClass(elapsedMs, estMin);
+    if (!cls) return '';
+    return /over-big/.test(cls) ? 'step-over over-big' : 'step-over';
+  }
+
+  // 监督者状态文案：done→监督已结束；blocked→监督受阻；doing→全程监督中；其余→监督待命
+  function supervisorLabel(sups) {
+    var statuses = (sups || []).map(function (x) { return String((x && x.status) || 'doing'); });
+    var active = statuses.some(function (s) { return s === 'doing'; });
+    var blocked = statuses.some(function (s) { return s === 'blocked'; });
+    var done = statuses.length > 0 && statuses.every(function (s) { return s === 'done'; });
+    if (done) return { label: '监督已结束', cls: 'done' };
+    if (blocked) return { label: '监督受阻', cls: 'blocked' };
+    if (active) return { label: '全程监督中', cls: 'active' };
+    return { label: '监督待命', cls: 'waiting' };
+  }
+
+  // 已中断：优先服务端 status==='stalled' / stalled===true；字段缺失时按 3 分钟阈值兜底。
+  function isStalledTask(t, now) {
+    if (!t) return false;
+    if (t.status === 'stalled' || t.stalled === true) return true;
+    if (!ACTIVE[t.status]) return false;
+    if (t.updatedAt && now - Number(t.updatedAt) > STALL_FALLBACK_MS) return true;
+    return false;
   }
 
   function showLogin(msg) {
@@ -443,35 +528,69 @@
     $('syncText').textContent = text;
   }
 
+  function stepTimingHtml(s, now) {
+    var startMs = Number(s.startedAtMs) || 0;
+    var est = Number(s.estimateMin) || Number(s.estimateHighMin) || 0;
+    var elapsed = startMs > 0 ? Math.max(0, now - startMs) : 0;
+    var over = overMinutes(elapsed, est);
+    var parts = [];
+    if (est > 0) parts.push('预估 ' + est + ' 分');
+    if (over != null) parts.push('超过 ' + over + ' 分');
+    else if (est > 0) parts.push('剩 ' + Math.max(0, Math.round((est * 60000 - elapsed) / 60000)) + ' 分');
+    if (!parts.length) return '';
+    var ov = startMs > 0 ? stepOverClass(elapsed, est) : '';
+    return '<span class="item-timing ' + ov + '">' + esc(parts.join(' · ')) + '</span>';
+  }
+
   function renderCard(t, now) {
-    var st = STATUS[t.status] || [t.status || '未知', 'st-plan'];
-    var leaves = leafSteps(t);
+    now = now || Date.now();
+    var rawLeaves = leafSteps(t);
+    var sups = rawLeaves.filter(isSupervisorStep);
+    var leaves = rawLeaves.filter(function (s) { return !isSupervisorStep(s); });
     var total = leaves.length;
     var done = leaves.filter(function (s) { return s.status === 'done'; }).length;
     var doing = leaves.filter(function (s) { return s.status === 'doing'; });
     var blocked = leaves.filter(function (s) { return s.status === 'blocked'; });
-    var pct = total ? Math.round(done / total * 100) : Math.max(0, Math.min(100, Number(t.percent) || 0));
     var active = !!ACTIVE[t.status];
-    var stale = active && t.updatedAt && now - t.updatedAt > 45000;
+    var stalled = isStalledTask(t, now);
+    var st = STATUS[t.status] || [t.status || '未知', 'st-plan'];
+    var pct = total ? Math.round(done / total * 100) : (active ? null : Math.max(0, Math.min(100, Number(t.percent) || 0)));
     var open = !!expanded[t.id];
+    var onlySup = total === 0 && sups.length > 0;
     var html = '<article class="card' + (active ? ' active' : '') + '" data-id="' + esc(t.id) + '">';
-    html += '<div class="card-top"><span class="pill ' + st[1] + '">' + esc(st[0]) + (stale ? ' · 可能停滞' : '') + '</span>';
+    html += '<div class="card-top"><span class="pill ' + st[1] + '">' + esc(stalled ? '已中断' : st[0]) + '</span>';
     html += '<span class="proj">' + esc(t.project || t.conversation || '') + '</span>';
     html += '<span class="upd">' + esc(t.updatedAt ? rel(t.updatedAt, now) + '更新' : '') + '</span></div>';
     html += '<h3>' + esc(t.title || '（无标题）') + '</h3>';
     if (t.summary) html += '<p class="sum">' + esc(t.summary) + '</p>';
-    html += '<div class="bar' + (t.status === 'completed' ? ' is-done' : t.status === 'error' ? ' is-err' : '') + '"><i style="width:' + pct + '%"></i></div>';
-    html += '<div class="meta">';
-    if (total) html += '<span>步骤 <b>' + done + '/' + total + '</b></span>';
-    if (t.activeMs) html += '<span>已用 <b>' + esc(fmtMin(t.activeMs / 60000)) + '</b></span>';
-    if (active && t.remainingMin != null) html += '<span title="' + esc(t.estimateConfidenceNote || '') + '">预计还剩 <b>' + esc(fmtMin(t.remainingMin)) + '</b></span>';
-    if (t.agent) html += '<span>代理 <b>' + esc(t.agent) + '</b></span>';
-    html += '</div>';
+
+    // 监督者状态条：独立巡检，不进入步骤计数/进度/计时/超时告警，也不触发「需监督者介入」。
+    if (sups.length) {
+      var sup = supervisorLabel(sups);
+      var supTip = sups.map(function (x) { return x.title || ''; }).filter(Boolean).join('；') || '监督者全流程巡检';
+      html += '<div class="sup-bar ' + sup.cls + '" data-supervisor-status="' + esc(sup.cls) + '" title="' + esc(supTip) + '"><b>监督者</b><span class="sup-label">' + esc(sup.label) + '</span></div>';
+    }
+
+    if (!onlySup) {
+      html += '<div class="bar' + (t.status === 'completed' ? ' is-done' : stalled ? ' is-err' : '') + '"><i style="width:' + (pct == null ? 0 : pct) + '%"></i></div>';
+      html += '<div class="meta">';
+      if (total) html += '<span>步骤 <b>' + done + '/' + total + '</b></span>';
+      if (t.activeMs) html += '<span>已用 <b>' + esc(fmtMin(t.activeMs / 60000)) + '</b></span>';
+      if (active && t.remainingMin != null) html += '<span title="' + esc(t.estimateConfidenceNote || '') + '">预计还剩 <b>' + esc(fmtMin(t.remainingMin)) + '</b></span>';
+      if (t.agent) html += '<span>代理 <b>' + esc(t.agent) + '</b></span>';
+      html += '</div>';
+    }
+
     if (doing.length) {
       html += '<div class="doing-box">';
       doing.forEach(function (s) {
-        html += '<div class="doing-line"><span class="agent">' + esc(s.agent || '代理') + '</span><span>' + esc(s.title || '') +
-          (s.note ? '<span class="note">' + esc(s.note) + '</span>' : '') + '</span></div>';
+        var startMs = Number(s.startedAtMs) || 0;
+        var est = Number(s.estimateMin) || 0;
+        var elapsed = startMs > 0 ? Math.max(0, now - startMs) : 0;
+        var overCls = startMs > 0 ? stepOverClass(elapsed, est) : '';
+        var call = /over-big/.test(overCls) ? '<span class="flag call">需监督者介入</span>' : '';
+        html += '<div class="doing-line' + (overCls ? ' ' + cardOverClass(elapsed, est) : '') + '"><span class="agent">' + esc(s.agent || '代理') + '</span>' + call + '<span>' + esc(s.title || '') +
+          (s.note ? '<span class="note">' + esc(s.note) + '</span>' : '') + stepTimingHtml(s, now) + '</span></div>';
       });
       html += '</div>';
     }
@@ -486,8 +605,19 @@
       var ico = { done: '✓', doing: '●', blocked: '!', pending: '○' };
       sorted.forEach(function (s) {
         var cls = ['done', 'doing', 'blocked', 'pending'].indexOf(s.status) >= 0 ? s.status : 'pending';
-        html += '<div class="step ' + cls + '"><span class="ico">' + (ico[cls] || '○') + '</span><span class="txt">' + esc(s.title || '') +
+        var rowCls = '';
+        var sub = '';
+        if (cls === 'done') {
+          var estD = Number(s.estimateMin) || Number(s.estimateHighMin) || 0;
+          var hasActual = isNum(s.actualMin) && Number(s.actualMin) > 0;
+          if (hasActual && estD > 0) rowCls = cardOverClass(Number(s.actualMin) * 60000, estD);
+          var ov = hasActual ? overrunInfo(s.actualMin, estD) : null;
+          var overN = hasActual && estD > 0 ? overMinutes(Number(s.actualMin) * 60000, estD) : null;
+          sub = ' · 实际 ' + (hasActual ? s.actualMin + ' 分' : '未知') + (estD > 0 ? ' · 预估 ' + estD + ' 分' : '') + (overN != null ? ' · 超过 ' + overN + ' 分' : '');
+        }
+        html += '<div class="step ' + cls + (rowCls ? ' ' + rowCls : '') + '"><span class="ico">' + (ico[cls] || '○') + '</span><span class="txt">' + esc(s.title || '') +
           (s.result ? '<span class="sub">' + esc(s.result) + '</span>' : (s.note ? '<span class="sub">' + esc(s.note) + '</span>' : '')) +
+          (sub ? '<span class="sub">' + esc(sub.replace(/^ · /, '')) + '</span>' : '') +
           '</span><span class="who">' + esc(s.agent || '') + '</span></div>';
       });
       if (Array.isArray(t.history) && t.history.length) {
@@ -508,10 +638,10 @@
     var s = j.state;
     var tasks = s && Array.isArray(s.tasks) ? s.tasks : [];
     var active = s && typeof s.activeCount === 'number' ? s.activeCount : tasks.filter(function (t) { return ACTIVE[t.status]; }).length;
-    var stale = s && typeof s.staleCount === 'number' ? s.staleCount : tasks.filter(function (t) { return ACTIVE[t.status] && now - (t.updatedAt || 0) > 45000; }).length;
+    var stalledCount = tasks.filter(function (t) { return isStalledTask(t, now); }).length;
     var sum = '<div class="chip run"><b>' + active + '</b><span>进行中</span></div>' +
       '<div class="chip"><b>' + tasks.length + '</b><span>全部任务</span></div>' +
-      '<div class="chip' + (stale ? ' stale' : '') + '"><b>' + stale + '</b><span>可能停滞</span></div>';
+      '<div class="chip' + (stalledCount ? ' stale' : '') + '"><b>' + stalledCount + '</b><span>已中断</span></div>';
     $('summary').innerHTML = sum;
     if (!tasks.length) {
       $('list').innerHTML = '<div class="empty">' + (s ? '还没有任务' : '本机还没有向云端同步数据') + '</div>';
@@ -652,6 +782,23 @@
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && token) refresh();
   });
+
+  // 供 parity 测试抽取调用（浏览器内不依赖该导出）。
+  window.__amMobile = {
+    isSupervisorStep: isSupervisorStep,
+    isSupervisorName: isSupervisorName,
+    isSupervisorStepRole: isSupervisorStepRole,
+    overrunIsRed: overrunIsRed,
+    overrunInfo: overrunInfo,
+    overMinutes: overMinutes,
+    stepOverClass: stepOverClass,
+    cardOverClass: cardOverClass,
+    supervisorLabel: supervisorLabel,
+    isStalledTask: isStalledTask,
+    renderCard: renderCard,
+    leafSteps: leafSteps,
+    isNum: isNum
+  };
 
   var cb = parseCallbackUrl();
   if (cb.code || cb.error) {
