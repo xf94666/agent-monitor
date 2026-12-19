@@ -1,0 +1,19 @@
+{
+  "title": "Agent 实时进度窗口 · 用户级 Skill 已安装",
+  "agent": "agent-progress-monitor（所有项目 / 对话可用）",
+  "status": "completed",
+  "percent": 100,
+  "summary": "已升级为用户级 Skill：以后启动后台代理时会打开此窗口并定时更新进度；默认白天模式，可切换夜间。",
+  "details": [
+    "Skill 路径：.user_skills\\agent-progress-monitor\\SKILL.md",
+    "状态文件：%LOCALAPPDATA%\\Doubao\\agent-monitor\\progress.json",
+    "启动方式：双击 Skill 目录下的 打开进度窗口.cmd",
+    "每次启动代理后，每 15–30 秒由助手写入最新进度；超过 45 秒未更新会标黄",
+    "窗口不会自动感知其他对话；需要助手按 Skill 流程更新状态文件"
+  ],
+  "history": [
+    { "time": "15:36", "text": "安装用户级 Skill agent-progress-monitor" },
+    { "time": "15:35", "text": "复制进度页面与状态到用户级目录并重新打开窗口" },
+    { "time": "15:31", "text": "为进度窗口增加白天/夜间切换，默认白天模式" }
+  ]
+}

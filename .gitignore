@@ -1,0 +1,9 @@
+# 运行时 / 私有数据（不入库）
+tmp/
+profile/
+tasks/
+observations.json
+heartbeat.json
+*.log
+*.png
+*.tmp

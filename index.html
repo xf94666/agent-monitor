@@ -1,0 +1,966 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent 实时进度</title>
+<style>
+  :root {
+    --bg: #0b1118; --panel: #111c28; --panel2: #0e1822; --line: #223447;
+    --text: #e8f1f8; --muted: #8da3b6; --accent: #31d0aa; --accent2: #4ea8ff;
+    --warn: #f0b35a; --danger: #ff6b6b;
+    --ring-done: #22c55e; --ring-doing: #38bdf8; --ring-blocked: #ff4d6d; --ring-pending: #facc15;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text); padding: 20px;
+    background: radial-gradient(900px 500px at 15% -10%, #143245 0%, transparent 55%), var(--bg);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    transition: background .2s ease, color .2s ease;
+  }
+  body[data-theme="light"] {
+    --bg: #f2f6fa; --panel: #ffffff; --panel2: #f7fafc; --line: #d9e3ee;
+    --text: #152230; --muted: #5d7185; --accent: #0f9f82; --accent2: #3277d6;
+    --warn: #a86400; --danger: #c53030;
+    --ring-done: #059669; --ring-doing: #2563eb; --ring-blocked: #dc2626; --ring-pending: #eab308;
+    background: radial-gradient(900px 500px at 15% -10%, #dcecf8 0%, transparent 55%), var(--bg);
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .3px; font-size: 16px; }
+  .brand i { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-style: normal; font-size: 14px; background: linear-gradient(135deg, #2cd3ad, #3b82f6); color: #05121a; }
+  .head-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .theme-btn { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .theme-btn:hover { color: var(--text); border-color: var(--accent); }
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 999px; background: #122231; border: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  body[data-theme="light"] .pill { background: #eef4fa; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(49,208,170,.14); animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .45; } }
+  .overview { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 2px 14px; color: var(--muted); font-size: 13px; flex-wrap: wrap; }
+  .overview b { color: var(--text); }
+  .tasks { display: grid; gap: 16px; }
+  .card { background: linear-gradient(180deg, rgba(19,33,47,.97), rgba(14,24,34,.97)); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: 0 12px 35px rgba(0,0,0,.22); transition: background .2s ease, border-color .2s ease; }
+  body[data-theme="light"] .card { background: var(--panel); box-shadow: 0 12px 30px rgba(22,50,80,.08); }
+  .task-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .task-title { font-size: 19px; font-weight: 750; margin: 0 0 4px; line-height: 1.35; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .badge { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #122231; color: #9fb8cc; white-space: nowrap; }
+  body[data-theme="light"] .badge { background: #eef4fa; color: #4b6175; }
+  .badge.running, .badge.completed { color: #7ff0d1; border-color: #1e5a4d; background: #0f2b27; }
+  .badge.waiting, .badge.planning, .badge.completing { color: #ffd08a; border-color: #61471c; background: #2b2112; }
+  .badge.error { color: #ff9d9d; border-color: #6b2a2a; background: #2c1515; }
+  .badge.stalled { color: #ffbd7a; border-color: #714715; background: #2d1d0d; }
+  body[data-theme="light"] .badge.running, body[data-theme="light"] .badge.completed { color: #087a64; border-color: #a8e4d5; background: #e3f7f2; }
+  body[data-theme="light"] .badge.waiting, body[data-theme="light"] .badge.planning, body[data-theme="light"] .badge.completing { color: #93600f; border-color: #f1c98a; background: #fff3dc; }
+  body[data-theme="light"] .badge.error { color: #b42323; border-color: #f1b4b4; background: #fdecec; }
+  body[data-theme="light"] .badge.stalled { color: #9a5a00; border-color: #f0c389; background: #fff3df; }
+  .tag { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #152638; color: #a9c2d6; border: 1px solid #21384d; }
+  body[data-theme="light"] .tag { background: #eef4fa; border-color: #d8e4ef; color: #4b6175; }
+  .tag.warn { color: #ffd08a; border-color: #61471c; background: #2b2112; }
+  body[data-theme="light"] .tag.warn { color: #93600f; border-color: #f1c98a; background: #fff3dc; }
+  .tag.over { color: #ffd08a; border-color: #8a5f20; background: #34260f; font-weight: 700; }
+  .tag.over-big { color: #ffb0b0; border-color: #9a3333; background: #3a1717; font-weight: 800; }
+  body[data-theme="light"] .tag.over { color: #935d00; border-color: #edbe78; background: #fff1d8; }
+  body[data-theme="light"] .tag.over-big { color: #b42323; border-color: #e9a0a0; background: #fdecec; }
+  .overrun-text { font-weight: 800; }
+  /* 超时统一红色：步骤条目（三列 + now-item 正在做条目均命中）/ over-big 更强（红底红边）*/
+  .item-timing.over, .status-col li .item-timing.over, .now-item .step-timing.over { color: #ff6b6b; font-weight: 800; }
+  .item-timing.over-big, .status-col li .item-timing.over-big, .now-item .step-timing.over-big { color: #ff5c5c; font-weight: 900; background: rgba(255,92,92,.16); border: 1px solid rgba(255,92,92,.55); border-radius: 6px; padding: 1px 6px; }
+  body[data-theme="light"] .item-timing.over, body[data-theme="light"] .status-col li .item-timing.over, body[data-theme="light"] .now-item .step-timing.over { color: #b42323; }
+  body[data-theme="light"] .item-timing.over-big, body[data-theme="light"] .status-col li .item-timing.over-big, body[data-theme="light"] .now-item .step-timing.over-big { color: #b42323; background: #fdecec; border-color: #e9a0a0; }
+
+  /* 时间面板 + 总进度环（按步骤预估时间加权） */
+  .time-panel { display: flex; gap: 16px; align-items: center; margin-top: 13px; }
+  .time-facts { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 18px; }
+  .fact { display: flex; align-items: baseline; gap: 7px; font-size: 12.5px; color: var(--muted); min-width: 0; flex-wrap: wrap; }
+  .fact > span { flex: 0 0 auto; }
+  .fact b { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 700; }
+  .overrun-note { color: var(--danger); font-weight: 800; font-size: 12.5px; }
+  .overrun-note[hidden] { display: none; }
+  body[data-theme="light"] .overrun-note { color: #b42323; }
+  .time-ring { flex: 0 0 auto; width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center; }
+  .time-ring-wrap { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 7px; }
+  .conf-row { display: flex; }
+  .conf-tag { font-size: 10.5px; padding: 1px 8px; border-radius: 999px; background: #152638; color: #a9c2d6; border: 1px solid #21384d; white-space: nowrap; }
+  .conf-tag.low { color: #ffd08a; background: #2b2112; border-color: #61471c; }
+  .conf-tag.warn { color: #ffd08a; background: #2b2112; border-color: #61471c; }
+  body[data-theme="light"] .conf-tag { background: #eef4fa; border-color: #d8e4ef; color: #4b6175; }
+  body[data-theme="light"] .conf-tag.low { color: #93600f; border-color: #f1c98a; background: #fff3dc; }
+  body[data-theme="light"] .conf-tag.warn { color: #93600f; border-color: #f1c98a; background: #fff3dc; }
+  .no-est { color: var(--muted); font-weight: 400; font-size: 11px; margin-left: 4px; }
+  .ring-center { width: 82px; height: 82px; border-radius: 50%; background: var(--panel); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+  body[data-theme="light"] .ring-center { background: #ffffff; }
+  .ring-center b { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ring-center span { font-size: 10px; color: var(--muted); margin-top: 3px; max-width: 72px; text-align: center; }
+  .progress-meta { margin-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+  .progress-note { font-size: 12px; color: var(--muted); line-height: 1.45; }
+  .progress-note b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .progress-legend { display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+  .progress-legend .lg { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .progress-legend .lg i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; flex: 0 0 auto; }
+  .progress-legend .lg.done i { background: var(--ring-done); }
+  .progress-legend .lg.doing i { background: var(--ring-doing); }
+  .progress-legend .lg.blocked i { background: var(--ring-blocked); }
+  .progress-legend .lg.pending i { background: var(--ring-pending); }
+  .progress-low { font-size: 11px; color: #ffd08a; }
+  body[data-theme="light"] .progress-low { color: #93600f; }
+  .summary { font-size: 13.5px; margin: 10px 0 0; color: #d5e4f0; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  body[data-theme="light"] .summary { color: #33475a; }
+
+  .now-box { margin-top: 14px; padding: 11px 13px; border-radius: 12px; border: 1px solid #2a4f72; background: linear-gradient(90deg, rgba(78,168,255,.14), rgba(78,168,255,.04)); display: flex; gap: 12px; align-items: flex-start; }
+  body[data-theme="light"] .now-box { border-color: #b9d6f2; background: linear-gradient(90deg, #eaf4ff, #f7fbff); }
+  .now-box.idle { border-color: var(--line); background: var(--panel2); }
+  .now-label { flex: 0 0 auto; font-size: 12px; font-weight: 700; color: var(--accent2); padding: 3px 8px; border-radius: 6px; background: rgba(78,168,255,.14); white-space: nowrap; }
+  .now-box.idle .now-label { color: var(--muted); background: transparent; padding-left: 0; }
+  .now-list { flex: 1; min-width: 0; display: grid; gap: 6px; }
+  .now-item { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 15px; font-weight: 650; color: var(--text); line-height: 1.45; }
+  .now-item .who { flex: 0 0 auto; font-size: 10.5px; font-weight: 500; padding: 0 6px; border-radius: 5px; background: #1a3247; color: #a9c8e2; border: 1px solid #2b4863; line-height: 1.6; }
+  body[data-theme="light"] .now-item .who { background: #edf4fb; color: #3f6385; border-color: #d5e4f1; }
+  .now-empty { color: var(--muted); font-size: 13.5px; }
+
+  .status-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  .status-col { border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); padding: 10px 11px; min-width: 0; display: flex; flex-direction: column; }
+  body[data-theme="light"] .status-col { background: #f7fafc; }
+  .status-col h3 { margin: 0 0 8px; font-size: 12.5px; display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: 0 0 auto; }
+  .status-col h3 em { font-style: normal; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
+  .status-col.done h3 { color: var(--accent); }
+  .status-col.doing h3 { color: var(--accent2); }
+  .status-col.wait h3 { color: var(--warn); }
+  .status-col ul { list-style: none; margin: 0; padding: 0 2px 0 0; display: grid; gap: 5px; align-content: start; max-height: 470px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .status-col ul::-webkit-scrollbar { width: 6px; }
+  .status-col ul::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+  .status-col ul::-webkit-scrollbar-track { background: transparent; }
+  .status-col li { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 4px 6px; font-size: 12.5px; line-height: 1.45; padding: 6px 8px; border-radius: 8px; background: rgba(21,38,56,.55); border: 1px solid rgba(33,56,77,.7); color: #c9d9e7; }
+  body[data-theme="light"] .status-col li { color: #2a3c4e; background: #fff; border-color: #e1eaf2; }
+  .status-col li .who { flex: 0 0 auto; font-size: 10.5px; padding: 0 6px; border-radius: 5px; background: #1a3247; color: #a9c8e2; border: 1px solid #2b4863; line-height: 1.6; }
+  body[data-theme="light"] .status-col li .who { background: #edf4fb; color: #3f6385; border-color: #d5e4f1; }
+  .status-col li .flag { flex: 0 0 auto; font-size: 10.5px; padding: 0 6px; border-radius: 5px; line-height: 1.6; font-weight: 700; }
+  .flag.blocked { color: #ffb3b3; background: #321818; border: 1px solid #6b2a2a; }
+  body[data-theme="light"] .flag.blocked { color: #b42323; background: #fdecec; border-color: #f1b4b4; }
+  .flag.pending { color: #ffd08a; background: #2b2112; border: 1px solid #61471c; }
+  body[data-theme="light"] .flag.pending { color: #93600f; background: #fff3dc; border-color: #f1c98a; }
+  .flag.new { color: #c9b8ff; background: #21183b; border: 1px solid #4b3a80; }
+  body[data-theme="light"] .flag.new { color: #5b3fc4; background: #f1ecff; border-color: #d3c6f7; }
+  .status-col li .item-timing { flex: 1 1 100%; font-size: 11px; color: var(--muted); line-height: 1.4; font-variant-numeric: tabular-nums; }
+  .item-timing .elapsed { color: var(--accent2); font-weight: 600; }
+  .status-col li .item-text { flex: 1 1 100%; }
+  .status-col li.empty-li { color: var(--muted); font-style: italic; background: transparent; border-style: dashed; justify-content: center; }
+  .status-col li.blocked-item { border-color: #5c2a2a; }
+
+  .section-title { font-size: 11px; letter-spacing: 1.1px; color: var(--muted); text-transform: uppercase; margin: 16px 0 8px; display: flex; align-items: center; gap: 8px; }
+  .section-title::after { content: ""; flex: 1; height: 1px; background: var(--line); opacity: .7; }
+  .done-agents { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11.5px; color: var(--muted); }
+  .done-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: #0f2b27; border: 1px solid #1e5a4d; color: #7ff0d1; }
+  body[data-theme="light"] .done-chip { background: #e3f7f2; border-color: #a8e4d5; color: #087a64; }
+
+  .timeline { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 5px; font-size: 12.5px; }
+  .timeline li { display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: baseline; color: #c9d9e7; padding: 4px 0; border-bottom: 1px dashed rgba(34,52,71,.55); }
+  .timeline li:last-child { border-bottom: 0; }
+  body[data-theme="light"] .timeline li { color: #33475a; border-bottom-color: #e4edf5; }
+  .timeline time { color: #6f8aa0; font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  body[data-theme="light"] .timeline time { color: #7b90a3; }
+  .timeline li.start-line { color: var(--muted); }
+  .timeline li.empty-li { display: block; color: var(--muted); font-style: italic; border-bottom: 0; }
+
+  .recent-tag { display: inline-block; margin-left: 8px; vertical-align: middle; font-size: 11px; font-weight: 600; color: #7ff0d1; background: #0f2b27; border: 1px solid #1e5a4d; border-radius: 999px; padding: 1px 8px; }
+  body[data-theme="light"] .recent-tag { color: #087a64; background: #e3f7f2; border-color: #a8e4d5; }
+  .recent-note { color: var(--muted); font-size: 12px; margin: 0 2px 8px; }
+  .recent-wrap { margin-top: 14px; }
+  .recent-wrap > summary { cursor: pointer; color: var(--muted); font-size: 12.5px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 10px; background: var(--panel2); list-style: none; }
+  .recent-wrap > summary::-webkit-details-marker { display: none; }
+  .recent-wrap > summary::before { content: "▸ "; }
+  .recent-wrap[open] > summary::before { content: "▾ "; }
+  .recent-wrap > summary:hover { color: var(--text); border-color: var(--accent); }
+  .recent-wrap .task-card { margin-top: 10px; }
+  .empty-active { text-align: center; padding: 34px 20px; }
+  .empty-active b { display: block; font-size: 16px; margin-bottom: 6px; color: var(--text); }
+  .empty-active p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .empty-active code { color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+  .err-card { border-color: #6b2a2a; }
+  .stale { color: var(--warn); }
+  .warn-line { margin-top: 9px; }
+  .done-rows { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .done-row { display: flex; align-items: baseline; gap: 4px 14px; flex-wrap: wrap; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); font-size: 12.5px; }
+  .done-row-title { flex: 1 1 240px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; color: var(--text); }
+  .done-row-meta { flex: 0 0 auto; display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .done-row-meta .dr-actual { color: var(--text); font-weight: 600; }
+  .done-row.over .dr-actual { color: var(--danger); }
+  @media (max-width: 560px) { .done-row-meta { white-space: normal; } }
+  footer { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 12px; padding: 14px 2px 4px; flex-wrap: wrap; }
+  @media (max-width: 780px) { .status-grid { grid-template-columns: 1fr; } .time-panel { flex-wrap: wrap; } .time-ring-wrap { margin-left: auto; } body { padding: 14px; } }
+  @media (max-width: 560px) { .task-top { flex-direction: column; } .time-facts { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><i>A</i>Agent 实时进度</div>
+    <div class="head-right">
+      <button id="refreshBtn" class="theme-btn" type="button" title="立即读取最新任务文件">↻ 刷新</button>
+      <button id="themeBtn" class="theme-btn" type="button">🌙 切换到夜间</button>
+      <div class="pill"><span class="dot" id="dot"></span><span id="conn">连接中…</span></div>
+    </div>
+  </header>
+
+  <div class="overview">
+    <span id="overview">正在读取当前任务…</span>
+    <span id="stamp">—</span>
+  </div>
+
+  <div class="tasks" id="tasks"></div>
+
+  <footer>
+    <span>每 2 秒自动刷新 · 进行中任务 + 最近完成</span>
+    <span>全部任务数据保留在 tasks/</span>
+  </footer>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const ACTIVE = new Set(['planning', 'running', 'waiting', 'completing']);
+  const STATUS_TEXT = { planning: '准备中', running: '正在做', waiting: '卡住了', completing: '收尾中', completed: '已完成', stalled: '已中断', error: '出错了' };
+  let lastSig = '';
+  const themeBtn = $('themeBtn');
+
+  function applyTheme(theme) {
+    document.body.dataset.theme = theme;
+    themeBtn.textContent = theme === 'light' ? '🌙 切换到夜间' : '☀ 切换到白天';
+  }
+  applyTheme(localStorage.getItem('qbMonitorTheme') || 'light');
+  themeBtn.addEventListener('click', () => {
+    const next = document.body.dataset.theme === 'light' ? 'dark' : 'light';
+    localStorage.setItem('qbMonitorTheme', next);
+    applyTheme(next);
+  });
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function clampPct(v) { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0; }
+  function fmtClock(ms) {
+    try { return new Date(ms).toLocaleTimeString('zh-CN', { hour12: false }); } catch (e) { return '—'; }
+  }
+  function fmtClockHM(ms) {
+    try { return new Date(ms).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+  }
+  function fmtDuration(ms) {
+    if (!Number.isFinite(ms) || ms < 0) return '0 秒';
+    const sec = Math.floor(ms / 1000);
+    if (sec < 60) return sec + ' 秒';
+    const min = Math.floor(sec / 60), s = sec % 60;
+    if (min < 60) return min + ' 分' + (s ? ' ' + s + ' 秒' : '');
+    const h = Math.floor(min / 60), m = min % 60;
+    return h + ' 小时' + (m ? ' ' + m + ' 分' : '');
+  }
+  function fmtMinLabel(ms) {
+    if (!Number.isFinite(ms) || ms <= 0) return '0 分';
+    if (ms < 60000) return '不到 1 分';
+    return Math.round(ms / 60000) + ' 分';
+  }
+  function fmtOverMin(m) {
+    if (m >= 120) return (m / 60).toFixed(1).replace(/\.0$/, '') + ' 小时';
+    return Math.max(1, Math.round(m)) + ' 分';
+  }
+  function overrunInfo(actualMin, estimateMin) {
+    const a = Number(actualMin), e = Number(estimateMin);
+    if (!(a > 0 && e > 0) || a <= e) return null;
+    const over = a - e;
+    const ratio = a / e;
+    if (over >= 20 || (ratio >= 2 && over >= 8)) return { level: 'big', cls: 'over-big', over };
+    if (over >= 5 || ratio >= 1.5) return { level: 'slight', cls: 'over', over };
+    return null;
+  }
+
+  // ---- 剩余/超时统一 helper（全页所有“剩余时间”位置都走这里）----
+  // 未超过预估：“剩 X 分”；已用超过预估：“超过 N 分”，N = max(1, round((elapsedMs - estimateMin*60000)/60000))。
+  // 例：预估 7 分、已做 7 分 57 秒 → 超过 1 分；已做 9 分 05 秒（超 2 分 05 秒）→ 超过 2 分。
+  function overMinutes(elapsedMs, estMin) {
+    const est = Number(estMin) || 0;
+    const elapsed = Number(elapsedMs) || 0;
+    if (!(est > 0) || elapsed <= est * 60000) return null;
+    return Math.max(1, Math.round((elapsed - est * 60000) / 60000));
+  }
+  function remainOrOverLabel(elapsedMs, estMin, remainingMin) {
+    const over = overMinutes(elapsedMs, estMin);
+    if (over != null) return `超过 ${over} 分`;
+    if (isNum(remainingMin)) return `剩 ${Math.max(1, Math.round(Number(remainingMin)))} 分`;
+    const est = Number(estMin) || 0;
+    if (!(est > 0)) return '未估时';
+    const left = Math.max(1, Math.ceil((est * 60000 - Math.max(0, Number(elapsedMs) || 0)) / 60000));
+    return `剩 ${left} 分`;
+  }
+
+  // ---- 总进度环：按叶子步骤预估时间加权（done 绿 / doing 蓝 / blocked 红 / pending 黄 四段）----
+  function isNum(v) { return v != null && Number.isFinite(Number(v)); }
+  function numMin(v) { return isNum(v) && Number(v) > 0 ? Number(v) : 0; }
+  function fmtEstMin(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return '0';
+    return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10);
+  }
+  // leaves: [{ status, estimateMin }]。权重 = estimateMin；单步缺失按 1 分兜底；全部缺失按步骤数等权（每步 1 分）。
+  function progressStats(leaves) {
+    const list = Array.isArray(leaves) ? leaves : [];
+    const agg = { done: 0, doing: 0, blocked: 0, pending: 0 };
+    const counts = { done: 0, doing: 0, blocked: 0, pending: 0 };
+    const stOf = (s) => (s && s.status === 'done' ? 'done' : s && s.status === 'doing' ? 'doing' : s && s.status === 'blocked' ? 'blocked' : 'pending');
+    let anyEst = false;
+    list.forEach((s) => {
+      counts[stOf(s)] += 1;
+      if ((Number(s && s.estimateMin) || 0) > 0) anyEst = true;
+    });
+    const equalWeight = list.length > 0 && !anyEst;
+    let missingCount = 0;
+    list.forEach((s) => {
+      const raw = Number(s && s.estimateMin) || 0;
+      if (raw > 0) agg[stOf(s)] += raw;
+      else { missingCount += 1; agg[stOf(s)] += 1; }
+    });
+    const totalEst = agg.done + agg.doing + agg.blocked + agg.pending;
+    const pct = totalEst > 0 ? Math.round(agg.done / totalEst * 100) : null;
+    const remainEst = totalEst > 0 ? Math.max(0, Math.round((totalEst - agg.done) * 10) / 10) : 0;
+    return {
+      totalEst, doneEst: agg.done, doingEst: agg.doing, blockedEst: agg.blocked, pendingEst: agg.pending,
+      totalCount: list.length, counts, equalWeight, lowConf: equalWeight || missingCount > 0, missingCount,
+      pct, remainEst,
+    };
+  }
+  function ringSegments(stats) {
+    const s = stats || {};
+    const t = Number(s.totalEst) || 0;
+    const p = (v) => (t > 0 ? Math.round((Number(v) || 0) / t * 1000) / 10 : 0);
+    return [p(s.doneEst), p(s.doingEst), p(s.blockedEst), p(s.pendingEst)];
+  }
+  function ringBg(stats) {
+    const s = stats || {};
+    const t = Number(s.totalEst) || 0;
+    if (!(t > 0)) return 'conic-gradient(var(--line) 0 100%)';
+    const a1 = (Number(s.doneEst) || 0) / t * 100;
+    const a2 = a1 + (Number(s.doingEst) || 0) / t * 100;
+    const a3 = a2 + (Number(s.blockedEst) || 0) / t * 100;
+    return `conic-gradient(var(--ring-done) 0 ${a1}%, var(--ring-doing) ${a1}% ${a2}%, var(--ring-blocked) ${a2}% ${a3}%, var(--ring-pending) ${a3}% 100%)`;
+  }
+  // 步骤条目超时红色 class（over / over-big）：初始渲染与 tickElapsed 共用同一判定
+  function stepOverClass(elapsedMs, estMin) {
+    const est = Number(estMin) || 0;
+    if (!(est > 0)) return '';
+    const elapsed = Math.max(0, Number(elapsedMs) || 0);
+    const n = overMinutes(elapsed, est);
+    if (n == null) return '';
+    const ratio = elapsed / (est * 60000);
+    return (n >= 10 || ratio >= 2) ? 'over over-big' : 'over';
+  }  function stepTimingText(startMs, estMin, elapsed, order, basis, conf) {
+    const startLabel = Number(startMs) ? fmtClockHM(Number(startMs)) : '';
+    const head = order === 'doing' ? `开始 ${startLabel}` : `${startLabel} 开始`;
+    const parts = [head, `已做 ${fmtDuration(Math.max(0, Number(elapsed) || 0))}`];
+    const est = Number(estMin) || 0;
+    const lowConf = basis === 'manual' || conf === 'low';
+    if (est > 0) {
+      parts.push(`预估 ${est} 分`);
+      parts.push(remainOrOverLabel(Math.max(0, Number(elapsed) || 0), est, null));
+      if (lowConf) parts.push('低置信');
+    } else {
+      parts.push('未估时');
+    }
+    return parts.filter(Boolean).join(' · ');
+  }
+
+  function tickElapsed() {
+    const now = Date.now();
+    // 顶部“当前 HH:mm”实时刷新（电脑当前时间）
+    document.querySelectorAll('[data-now-clock]').forEach((el) => { el.textContent = fmtClockHM(now); });
+    // 任务级“已用”：base activeMs + 服务端时间差
+    document.querySelectorAll('.elapsed[data-used-ms]').forEach((el) => {
+      const usedMs = Number(el.dataset.usedMs || 0) + (now - Number(el.dataset.serverTime || now));
+      el.textContent = fmtDuration(Math.max(0, usedMs));
+    });
+    // 任务级超时：已用 > 预估总时长 → 红色“已超过预估 N 分”（同一 overMinutes 规则）
+    document.querySelectorAll('[data-overrun-est]').forEach((el) => {
+      const estMin = Number(el.dataset.overrunEst || 0);
+      const mode = el.dataset.overrunMode || 'active';
+      const usedMs = Number(el.dataset.usedMs || 0) + (mode === 'done' ? 0 : (now - Number(el.dataset.serverTime || now)));
+      const n = overMinutes(Math.max(0, usedMs), estMin);
+      if (n != null) {
+        el.textContent = `已超过预估 ${n} 分`;
+        el.hidden = false;
+      } else {
+        el.textContent = '';
+        el.hidden = true;
+      }
+    });
+    // 步骤级正在做条目
+    document.querySelectorAll('.step-timing[data-elapsed-start]').forEach((el) => {
+      const start = Number(el.dataset.elapsedStart);
+      const estMin = Number(el.dataset.estMin || 0);
+      if (!Number.isFinite(start) || !start) return;
+      const elapsed = Math.max(0, now - start);
+      el.textContent = stepTimingText(start, estMin, elapsed, el.dataset.order || 'now', el.dataset.basis || 'none', el.dataset.conf || 'none');
+      const overCls = stepOverClass(elapsed, estMin);
+      el.classList.toggle('over', overCls.length > 0);
+      el.classList.toggle('over-big', /over-big/.test(overCls));
+    });    // 旧的等待/已进行条目（保留兼容）
+    document.querySelectorAll('.elapsed[data-elapsed-start]').forEach((el) => {
+      const start = Number(el.dataset.elapsedStart);
+      const end = Number(el.dataset.elapsedEnd || 0) || now;
+      if (!Number.isFinite(start) || !start) return;
+      el.textContent = (el.dataset.elapsedPrefix || '') + fmtDuration(Math.max(0, end - start));
+    });
+  }
+
+  function statusText(st, autoClosed) {
+    if (autoClosed && st === 'completed') return '已收尾';
+    return STATUS_TEXT[st] || st || '进行中';
+  }
+  function items(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map((it) => {
+      if (typeof it === 'string') return { text: it, time: '' };
+      if (!it || typeof it !== 'object') return { text: '', time: '' };
+      const o = { text: String(it.text || it.title || ''), time: String(it.time || '') };
+      if (it.startedAt) o.startedAt = String(it.startedAt);
+      if (it.doneAt) o.doneAt = String(it.doneAt);
+      if (Number(it.startedAtMs) > 0) o.startedAtMs = Number(it.startedAtMs);
+      if (Number(it.doneAtMs) > 0) o.doneAtMs = Number(it.doneAtMs);
+      if (Number(it.addedAtMs) > 0) o.addedAtMs = Number(it.addedAtMs);
+      return o;
+    }).filter((x) => x.text);
+  }
+  function leafSteps(steps) {
+    const parentIds = new Set(steps.map((s) => s.parent).filter(Boolean));
+    return steps.filter((s) => !parentIds.has(s.id));
+  }
+  function taskAgents(t) {
+    let agents = Array.isArray(t.agents) ? t.agents.slice() : [];
+    const steps = Array.isArray(t.steps) ? t.steps : [];
+    if (!steps.length) {
+      if (agents.length) return agents;
+      return [{
+        name: t.agent || '当前任务', role: '', status: t.status || 'running', percent: t.percent,
+        current: t.summary || '', doing: t.doing || [], completed: t.completed || [], pending: t.pending || [], waiting: t.waiting || [],
+        updatedAt: '', completedAt: t.completedAt || '',
+      }];
+    }
+    const known = new Set(agents.map((a) => a.name));
+    const leaves = leafSteps(steps);
+    leaves.forEach((s) => {
+      if (!s.agent || known.has(s.agent)) return;
+      known.add(s.agent);
+      const mine = leaves.filter((x) => x.agent === s.agent);
+      const status = mine.some((x) => x.status === 'doing') ? 'running'
+        : mine.some((x) => x.status === 'blocked') ? 'waiting'
+        : mine.some((x) => x.status === 'pending') ? 'running'
+        : 'completed';
+      agents.push({ name: s.agent, role: '', status, percent: 0, current: '', doing: [], completed: [], pending: [], waiting: [], updatedAt: '', completedAt: '' });
+    });
+    if (agents.length) return agents;
+    return [{ name: '当前任务', role: '', status: t.status || 'running', percent: t.percent, current: t.summary || '', doing: [], completed: [], pending: [], waiting: [], updatedAt: '', completedAt: t.completedAt || '' }];
+  }
+
+  function collectWork(t) {
+    const steps = Array.isArray(t.steps) ? t.steps : [];
+    const stepsMode = steps.length > 0;
+    const leaves = stepsMode ? leafSteps(steps) : [];
+    const byId = new Map(steps.map((s) => [s.id, s]));
+    const agents = taskAgents(t);
+    const done = [], doing = [], waitItems = [], finished = [];
+    const leavesByAgent = new Map();
+    if (stepsMode) {
+      leaves.forEach((s) => {
+        const key = s.agent || '';
+        if (!leavesByAgent.has(key)) leavesByAgent.set(key, []);
+        leavesByAgent.get(key).push(s);
+        const p = s.parent ? byId.get(s.parent) : null;
+        const item = {
+          text: s.title, agent: s.agent || '',
+          note: s.note || '', result: s.result || '',
+          isNew: !!s.isNew, parentTitle: p && p.id !== s.id ? (p.title || '') : '',
+          startedAt: s.startedAt || '', startedAtMs: Number(s.startedAtMs) || 0,
+          doneAt: s.doneAt || '', doneAtMs: Number(s.doneAtMs) || 0,
+          addedAt: s.addedAt || '',
+          estimateMin: Number(s.estimateMin) || 0,
+          estimateLowMin: Number(s.estimateLowMin) || 0,
+          estimateHighMin: Number(s.estimateHighMin) || 0,
+          estimateBasis: String(s.estimateBasis || 'none'),
+          estimateConfidence: String(s.estimateConfidence || 'none'),
+          actualMin: Number(s.actualMin) || 0,
+        };
+        if (s.status === 'done') done.push({ ...item, kind: 'done' });
+        else if (s.status === 'doing') doing.push({ ...item, kind: 'doing' });
+        else if (s.status === 'blocked') waitItems.push({ ...item, blocked: true, kind: 'blocked' });
+        else waitItems.push({ ...item, blocked: false, kind: 'pending' });
+      });
+    }
+    // 同一代理多条叶子 doing：按 startedAtMs 降序（缺失排后，稳定取原顺序最后一条）只留 1 条，并标记重复数
+    const doingGroups = new Map();
+    doing.forEach((it) => {
+      const k = it.agent || '';
+      if (!doingGroups.has(k)) doingGroups.set(k, []);
+      doingGroups.get(k).push(it);
+    });
+    const dedupedDoing = [];
+    doingGroups.forEach((list) => {
+      if (list.length === 1) { dedupedDoing.push(list[0]); return; }
+      const sorted = list.slice().sort((a, b) => {
+        const am = Number(a.startedAtMs) || -Infinity;
+        const bm = Number(b.startedAtMs) || -Infinity;
+        return bm - am;
+      });
+      const keep = sorted[0];
+      keep.duplicateCount = list.length;
+      dedupedDoing.push(keep);
+    });
+
+    agents.forEach((a, idx) => {
+      const name = a.name || ('代理 ' + (idx + 1));
+      const st = a.status || 'running';
+      if (!stepsMode) {
+        items(a.completed).forEach((it) => done.push({ ...it, agent: name, kind: 'done', doneAt: it.doneAt || it.time || '' }));
+        items(a.pending).forEach((it) => waitItems.push({ ...it, agent: name, blocked: false, kind: 'pending' }));
+        const waits = items(a.waiting);
+        if (waits.length) waits.forEach((it) => waitItems.push({ ...it, agent: name, blocked: true, kind: 'blocked' }));
+        else if (st === 'waiting' || st === 'planning' || st === 'completing') waitItems.push({ text: a.current || statusText(st), time: '', agent: name, blocked: true, kind: 'blocked' });
+        const doingList = items(a.doing || []);
+        if (doingList.length) {
+          doingList.forEach((it) => doing.push({ ...it, agent: name, kind: 'doing' }));
+        } else if (st === 'running' || st === 'planning' || st === 'completing') {
+          doing.push({ text: a.current || statusText(st), agent: name, kind: 'doing' });
+        }
+        if (st === 'completed') finished.push(a);
+        return;
+      }
+      const assigned = leavesByAgent.get(a.name || '') || [];
+      const doingN = assigned.filter((s) => s.status === 'doing').length;
+      const blockedN = assigned.filter((s) => s.status === 'blocked').length;
+      const pendingN = assigned.filter((s) => s.status === 'pending').length;
+      const doneN = assigned.filter((s) => s.status === 'done').length;
+      let liveStatus = st;
+      if (doingN || pendingN) liveStatus = liveStatus === 'waiting' ? 'waiting' : 'running';
+      else if (blockedN) liveStatus = 'waiting';
+      else if (assigned.length && !doingN && !pendingN && !blockedN) liveStatus = 'completed';
+      if (liveStatus === 'completed') finished.push({ ...a, name, completedCount: doneN });
+    });
+    return { agents, stepsMode, totalSteps: leaves.length, leaves, done, doing: dedupedDoing, waitItems, finished };
+  }
+
+  function emptyLi(text) { return `<li class="empty-li">${escapeHtml(text)}</li>`; }
+
+  function listItemHtml(it, opts = {}) {
+    const tags = [];
+    if (opts.agent) tags.push(`<span class="who">${escapeHtml(opts.agent)}</span>`);
+    if (opts.flag === 'blocked') tags.push('<span class="flag blocked">卡住</span>');
+    if (it.isNew) tags.push('<span class="flag new">新</span>');
+    if (Number(it.duplicateCount) > 1) tags.push(`<span class="conf-tag warn" title="同一代理同时有 ${it.duplicateCount} 条进行中，仅显示最近开始的一条">数据异常</span>`);
+    const kind = opts.kind || (it.blocked ? 'blocked' : '');
+    let timing = '';
+    if (kind === 'doing') {
+      const startMs = Number(it.startedAtMs) || 0;
+      const est = Number(it.estimateMin) || 0;
+      const basis = it.estimateBasis || 'none';
+      const conf = it.estimateConfidence || 'none';
+      timing = `<span class="item-timing step-timing ${stepOverClass(Date.now() - startMs, est)}" data-order="doing" data-elapsed-start="${startMs}" data-est-min="${est}" data-basis="${escapeHtml(basis)}" data-conf="${escapeHtml(conf)}">${stepTimingText(startMs, est, Math.max(0, Date.now() - startMs), 'doing', basis, conf)}</span>`;
+    } else if (kind === 'blocked') {
+      const startMs = Number(it.startedAtMs) || 0;
+      const startLabel = it.startedAt || (startMs ? fmtClockHM(startMs) : '');
+      timing = startMs
+        ? `<span class="item-timing">开始 ${escapeHtml(startLabel)} · <span class="elapsed" data-elapsed-start="${startMs}" data-elapsed-prefix="已等待 "></span></span>`
+        : (startLabel ? `<span class="item-timing">开始 ${escapeHtml(startLabel)}</span>` : '');
+    } else if (kind === 'done') {
+      const est = Number(it.estimateMin) || Number(it.estimateHighMin) || 0;
+      const hasActual = isNum(it.actualMin) && Number(it.actualMin) > 0;
+      const ov = hasActual ? overrunInfo(it.actualMin, est) : null;
+      const overN = hasActual && est > 0 ? overMinutes(it.actualMin * 60000, est) : null;
+      const estTxt = est > 0 ? `预估 ${est} 分` : '暂无预估';
+      const actTxt = hasActual ? `实际 ${it.actualMin} 分` : '实际未知';
+      timing = `<span class="item-timing${ov ? ' ' + ov.cls : ''}">${estTxt} · ${actTxt}${overN != null ? ' · 超过 ' + overN + ' 分' : ''}</span>`;
+    } else {
+      const startMs = Number(it.startedAtMs) || 0;
+      const startLabel = it.startedAt || (startMs ? fmtClockHM(startMs) : '');
+      timing = startLabel ? `<span class="item-timing">开始 ${escapeHtml(startLabel)}</span>` : '';
+    }
+    return `<li>${tags.join('')}<span class="item-text">${escapeHtml(it.text)}</span>${timing}</li>`;
+  }
+
+  // 已完成任务紧凑行：一任务一行，语义与已完成全卡一致（预估/补估/暂无预估 + 实际用时/未知 + 低置信 tag）。
+  function doneRowHtml(t) {
+    const currentRaw = t.currentEstimateMin != null ? t.currentEstimateMin : t.estimateMin;
+    const hasCurrent = isNum(currentRaw);
+    const currentEst = numMin(currentRaw);
+    const hasInitial = isNum(t.initialEstimateMin);
+    const initialEst = numMin(t.initialEstimateMin);
+    const noEstimate = !hasCurrent && !hasInitial && !isNum(t.estimateMin);
+    const isBackfill = t.estimateBackfill === true || t.estimateBasis === 'backfill';
+    const estBase = hasInitial ? initialEst : (hasCurrent ? currentEst : numMin(t.estimateMin));
+    const hasActual = isNum(t.actualMin) && Number(t.actualMin) > 0;
+    const actualMin = hasActual ? Number(t.actualMin) : 0;
+    const over = estBase > 0 && actualMin > estBase;
+    const doneLabel = t.completedAt || '';
+
+    let estHtml;
+    if (noEstimate) estHtml = `暂无预估<span class="no-est">（历史任务未记录）</span>`;
+    else if (isBackfill) estHtml = `补估 ${estBase} 分`;
+    else estHtml = `预估 ${estBase} 分`;
+
+    const confTag = (isBackfill || t.estimateConfidence === 'low')
+      ? `<span class="conf-tag low" title="${escapeHtml(t.estimateConfidenceNote || '')}">低置信</span>`
+      : '';
+    const actHtml = hasActual ? `实际 ${actualMin} 分` : '实际未知';
+
+    const metaParts = [
+      doneLabel ? `<span>完成 ${escapeHtml(doneLabel)}</span>` : '',
+      `<span>${estHtml}</span>`,
+      confTag,
+      `<span class="dr-actual">${actHtml}</span>`,
+    ].filter(Boolean).join('');
+    return `<div class="done-row ${over ? 'over' : ''}" data-task-id="${escapeHtml(t.id)}" data-done-row="1">
+      <span class="done-row-title" title="${escapeHtml(t.title || '未命名任务')}">${escapeHtml(t.title || '未命名任务')}</span>
+      <span class="done-row-meta">${metaParts}</span>
+    </div>`;
+  }
+
+  function taskHtml(t, opts = {}) {
+    const st = t.status || 'running';
+    const work = collectWork(t);
+    const serverTime = Number(opts.serverTime || Date.now());
+    const updatedAt = Number(t.fileMtime || t.updatedAt || 0);
+    const stale = ACTIVE.has(st) && updatedAt && Date.now() - updatedAt > 45000;
+    const meta = [t.project, t.conversation].filter(Boolean).map(escapeHtml).join(' · ');
+    const isDone = st === 'completed';
+    const isBackfill = t.estimateBackfill === true || t.estimateBasis === 'backfill';
+    const hasActual = isNum(t.actualMin) && Number(t.actualMin) > 0;
+    const actualMin = hasActual ? Number(t.actualMin) : 0;
+    const usedMs = isDone ? actualMin * 60000 : Number(t.activeMs) || 0;
+    const startLabel = t.startedAt || (Number(t.createdAtMs) ? fmtClockHM(Number(t.createdAtMs)) : '');
+    const doneLabel = t.completedAt || '';
+    const mode = isDone ? 'done' : 'active';
+    // 总进度环：所有叶子步骤按状态聚合预估分钟（缺失按 1 分兜底；全部缺失按步骤数等权）
+    const stats = progressStats(work.leaves);
+    const totalEst = stats.totalEst;
+    const overLabel = (() => { const n = overMinutes(usedMs, totalEst); return n != null ? `已超过预估 ${n} 分` : ''; })();
+
+    // 最多 1 个精简提示 tag
+    let warnTag = '';
+    if (t.stalled) warnTag = '<span class="tag warn">超过 30 分钟未更新，已中断</span>';
+    else if (stale) warnTag = '<span class="tag warn">超过 45 秒未更新</span>';
+    else if (t.autoClosed) warnTag = '<span class="tag warn">长时间无进展，已按收尾显示</span>';
+
+    // 置信度小 tag（仅出现在“预估总时长”旁 1 次）：低置信（等权/缺失/补估/low）或 估计（medium）
+    let confTag = '';
+    if (stats.lowConf || isBackfill || t.estimateConfidence === 'low') confTag = `<span class="conf-tag low" title="${escapeHtml(t.estimateConfidenceNote || '')}">低置信</span>`;
+    else if (t.estimateConfidence === 'medium') confTag = `<span class="conf-tag" title="${escapeHtml(t.estimateConfidenceNote || '')}">估计</span>`;
+
+    const totalEstTxt = `${fmtEstMin(totalEst)} 分`;
+    const factRows = [];
+    factRows.push(`<div class="fact"><span>开始</span><b>${escapeHtml(startLabel || '—')}</b></div>`);
+    if (isDone) {
+      factRows.push(`<div class="fact"><span>完成</span><b>${escapeHtml(doneLabel || '—')}</b></div>`);
+      factRows.push(`<div class="fact"><span>用时</span><b>${hasActual ? `实际 ${escapeHtml(fmtEstMin(actualMin))} 分` : '—'}</b></div>`);
+    } else {
+      factRows.push(`<div class="fact"><span>当前</span><b class="now-clock" data-now-clock>${escapeHtml(fmtClockHM(Date.now()))}</b></div>`);
+      factRows.push(`<div class="fact"><span>已用</span><b class="elapsed" data-used-ms="${usedMs}" data-server-time="${serverTime}">${fmtDuration(usedMs)}</b></div>`);
+    }
+    factRows.push(`<div class="fact"><span>预估总时长</span><b class="est-total">${escapeHtml(totalEstTxt)}</b>${confTag}${totalEst > 0 ? `<b class="overrun-note" data-overrun-est="${totalEst}" data-overrun-mode="${mode}" data-used-ms="${usedMs}" data-server-time="${serverTime}"${overLabel ? '' : ' hidden'}>${escapeHtml(overLabel)}</b>` : ''}</div>`);
+
+    // 总进度环（按步骤预估加权，四段：已完成绿/正在做蓝/阻塞红/待做黄）；环心大字“总进度 XX%”，下方小字“总进度”
+    const pct = stats.pct;
+    const ringTitle = pct == null ? '总进度 —' : `总进度 ${pct}%`;
+    const ringHtml = `<div class="time-ring" data-ring data-progress data-mode="${mode}" data-est-total="${fmtEstMin(totalEst)}" data-est-done="${fmtEstMin(stats.doneEst)}" data-est-doing="${fmtEstMin(stats.doingEst)}" data-est-blocked="${fmtEstMin(stats.blockedEst)}" data-est-pending="${fmtEstMin(stats.pendingEst)}" data-pct="${pct == null ? '' : pct}" data-equal-weight="${stats.equalWeight ? '1' : '0'}" style="background:${ringBg(stats)}">
+      <div class="ring-center"><b class="ring-progress">${escapeHtml(ringTitle)}</b><span>总进度</span></div>
+    </div>`;
+    const ringWrapHtml = `<div class="time-ring-wrap">${ringHtml}</div>`;
+
+    // 环下说明：按预估 已完成 A 分 / 共 Y 分 · 剩余 Z 分 + 四状态图例 + 低置信说明
+    let progressMetaHtml;
+    if (totalEst > 0) {
+      const dTxt = fmtEstMin(stats.doneEst), gTxt = fmtEstMin(stats.doingEst), bTxt = fmtEstMin(stats.blockedEst), pTxt = fmtEstMin(stats.pendingEst);
+      const notePrefix = stats.equalWeight ? '按步骤数估算' : '按预估';
+      const lowTxt = stats.equalWeight
+        ? '按步骤数等权估算（暂无估时数据） · 低置信'
+        : (stats.missingCount > 0 ? `含 ${stats.missingCount} 个未估步骤，按 1 分兜底 · 低置信` : '');
+      progressMetaHtml = `<div class="progress-meta">
+        <div class="progress-note">${notePrefix}：已完成 <b>${dTxt} 分</b> / 共 <b>${fmtEstMin(totalEst)} 分</b> · 剩余 <b>${fmtEstMin(stats.remainEst)} 分</b></div>
+        <div class="progress-legend">
+          <span class="lg done"><i></i>已完成 ${dTxt} 分</span>
+          <span class="lg doing"><i></i>正在做 ${gTxt} 分</span>
+          <span class="lg blocked"><i></i>阻塞 ${bTxt} 分</span>
+          <span class="lg pending"><i></i>待做 ${pTxt} 分</span>
+        </div>${lowTxt ? `\n        <div class="progress-low">${escapeHtml(lowTxt)}</div>` : ''}
+      </div>`;
+    } else {
+      progressMetaHtml = '<div class="progress-meta"><div class="progress-note">按预估：暂无步骤数据 · 无法按预估计算总进度</div></div>';
+    }
+
+    const doneHtml = work.done.length
+      ? work.done.map((it) => listItemHtml(it, { agent: it.agent, kind: 'done' })).join('')
+      : emptyLi('还没有完成的');
+    const doingHtml = work.doing.length
+      ? work.doing.map((it) => listItemHtml(it, { agent: it.agent, kind: 'doing' })).join('')
+      : emptyLi('现在没有在做');
+    const waitHtml = work.waitItems.length
+      ? [...work.waitItems.filter((x) => x.blocked), ...work.waitItems.filter((x) => !x.blocked)]
+          .map((it) => listItemHtml(it, { agent: it.agent, kind: it.blocked ? 'blocked' : 'pending', flag: it.blocked ? 'blocked' : '' })).join('')
+      : emptyLi('没有待做的');
+
+    const nowHtml = `<div class="now-box ${work.doing.length ? '' : 'idle'}">
+      <div class="now-label">现在在做</div>
+      <div class="now-list">${work.doing.length
+        ? work.doing.map((it) => {
+            const startMs = Number(it.startedAtMs) || 0;
+            const est = Number(it.estimateMin) || 0;
+            const basis = it.estimateBasis || 'none';
+            const conf = it.estimateConfidence || 'none';
+            const timing = `<span class="item-timing step-timing ${stepOverClass(Date.now() - startMs, est)}" data-order="now" data-elapsed-start="${startMs}" data-est-min="${est}" data-basis="${escapeHtml(basis)}" data-conf="${escapeHtml(conf)}">${stepTimingText(startMs, est, Math.max(0, Date.now() - startMs), 'now', basis, conf)}</span>`;
+            return `<div class="now-item"><span class="who">${escapeHtml(it.agent)}</span><span>${escapeHtml(it.text)}</span>${it.isNew ? '<span class="flag new">新</span>' : ''}${timing}</div>`;
+          }).join('')
+        : '<div class="now-empty">现在没有在做的任务</div>'}</div>
+    </div>`;
+
+    const finishedHtml = work.finished.length
+      ? `<div class="section-title">参与代理</div><div class="done-agents">${work.finished.map((a) => {
+          const name = escapeHtml(a.name || '代理');
+          const cnt = a.completedCount != null ? a.completedCount : items(a.completed).length;
+          const at = a.completedAt ? ' · ' + escapeHtml(a.completedAt) : '';
+          return `<span class="done-chip">✓ ${name} · ${cnt} 项${at}</span>`;
+        }).join('')}</div>`
+      : '';
+
+    const history = (Array.isArray(t.history) ? t.history : []).filter((h) => h && (h.text || h.time));
+    const parseMin = (s) => { const m = String(s || '').match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : NaN; };
+    const hasTimes = history.some((h) => !Number.isNaN(parseMin(h.time)));
+    const ordered = hasTimes
+      ? history.slice().sort((a, b) => { const av = parseMin(a.time), bv = parseMin(b.time); return (Number.isNaN(bv) ? -1 : bv) - (Number.isNaN(av) ? -1 : av); })
+      : history.slice().reverse();
+    const timelineHtml = [
+      ...ordered.map((h) => `<li><time>${escapeHtml(h.time || '')}</time><span>${escapeHtml(h.text || '')}</span></li>`),
+      ...(t.startedAt ? [`<li class="start-line"><time>${escapeHtml(t.startedAt)}</time><span>任务开始</span></li>`] : []),
+    ].join('') || emptyLi('暂无业务动态');
+
+    return `<article class="card task-card" data-task-id="${escapeHtml(t.id)}" data-card-key="${escapeHtml(t.id)}${opts.recent ? ':recent' : ''}">
+      <div class="task-top">
+        <div>
+          <h2 class="task-title">${escapeHtml(t.title || '未命名任务')}${opts.recent ? '<span class="recent-tag">最近完成</span>' : ''}</h2>
+          <div class="meta">${meta || '未填写项目/对话'}</div>
+        </div>
+        <span class="badge ${escapeHtml(st)}">${escapeHtml(statusText(st, t.autoClosed))}</span>
+      </div>
+      ${warnTag ? `<div class="warn-line">${warnTag}</div>` : ''}
+
+      <div class="time-panel">
+        <div class="time-facts">${factRows.join('')}</div>
+        ${ringWrapHtml}
+      </div>
+      ${progressMetaHtml}
+
+      ${t.summary ? `<p class="summary">${escapeHtml(t.summary)}</p>` : ''}
+
+      ${nowHtml}
+
+      <div class="status-grid">
+        <section class="status-col done"><h3><span>✓ 已完成</span><em>${work.done.length}</em></h3><ul>${doneHtml}</ul></section>
+        <section class="status-col doing"><h3><span>▶ 正在做</span><em>${work.doing.length}</em></h3><ul>${doingHtml}</ul></section>
+        <section class="status-col wait"><h3><span>◌ 待做</span><em>${work.waitItems.length}</em></h3><ul>${waitHtml}</ul></section>
+      </div>
+
+      ${finishedHtml}
+
+      <div class="section-title">业务动态</div>
+      <ul class="timeline">${timelineHtml}</ul>
+    </article>`;
+  }
+
+  function captureScroll() {
+    const states = new Map();
+    document.querySelectorAll('#tasks .task-card').forEach((card) => {
+      const key = card.dataset.cardKey || card.dataset.taskId || '';
+      card.querySelectorAll('.status-col ul').forEach((ul) => {
+        const col = ul.closest('.status-col');
+        const colKey = col && col.parentElement ? [...col.parentElement.children].indexOf(col) : 0;
+        const atBottom = ul.scrollTop + ul.clientHeight >= ul.scrollHeight - 4;
+        states.set(`${key}|${colKey}`, { top: ul.scrollTop, atBottom });
+      });
+    });
+    return states;
+  }
+
+  function restoreScroll(states) {
+    document.querySelectorAll('#tasks .task-card').forEach((card) => {
+      const key = card.dataset.cardKey || card.dataset.taskId || '';
+      card.querySelectorAll('.status-col ul').forEach((ul) => {
+        const col = ul.closest('.status-col');
+        const colKey = col && col.parentElement ? [...col.parentElement.children].indexOf(col) : 0;
+        const state = states.get(`${key}|${colKey}`);
+        if (state) ul.scrollTop = state.atBottom ? ul.scrollHeight : state.top;
+      });
+    });
+  }
+
+  function render(payload) {
+    const allTasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+    const errors = Array.isArray(payload.errors) ? payload.errors : [];
+    const active = allTasks.filter((t) => ACTIVE.has(t.status));
+    const stalled = allTasks.filter((t) => t.status === 'stalled')
+      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+    // 已完成任务列表：按更新时间倒序全部显示（旧任务也要能看到“补估 · 低置信”或“暂无预估（历史任务未记录）”，不能因只显示最新 1 个而看不到）。
+    const completed = allTasks
+      .filter((t) => t.status === 'completed')
+      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+    const latestDone = completed[0] || null;
+    const RECENT_DONE_ROWS = 4;
+    const sig = JSON.stringify(active) + JSON.stringify(stalled) + JSON.stringify(errors) + JSON.stringify(completed.map((t) => [t.id, t.updatedAt]));
+    if (sig !== lastSig) {
+      lastSig = sig;
+      let html = '';
+      if (!active.length && !stalled.length) {
+        if (latestDone) {
+          const older = completed.slice(1);
+          const vis = older.slice(0, RECENT_DONE_ROWS);
+          const rest = older.slice(RECENT_DONE_ROWS);
+          const k = Math.min(RECENT_DONE_ROWS, older.length);
+          html += `<div class="recent-note">已完成任务（共 ${completed.length} 个）：最近完成的 1 个展开显示，更早的紧凑显示最近 ${k} 个（其余折叠）。</div>`;
+          html += taskHtml(latestDone, { recent: true, serverTime: payload.serverTime });
+          if (vis.length) {
+            html += `<div class="section-title">更早的已完成任务（${older.length}）</div><div class="done-rows">${vis.map(doneRowHtml).join('')}</div>`;
+          }
+          if (rest.length) {
+            html += `<details class="recent-wrap"><summary>其余 ${rest.length} 个已完成任务（点开查看）</summary><div class="done-rows">${rest.map(doneRowHtml).join('')}</div></details>`;
+          }
+        } else {
+          html += `<div class="card empty-active">
+            <b>当前没有进行中的任务</b>
+            <p>新任务开始时，助手会写入 <code>tasks/&lt;taskId&gt;.json</code>，这里会显示当前进度、已完成/正在做/待做以及业务动态。</p>
+          </div>`;
+        }
+      } else {
+        html += active.map((t) => taskHtml(t, { serverTime: payload.serverTime })).join('');
+        if (stalled.length) {
+          html += `<div class="recent-note">${stalled.length} 个任务超过 30 分钟未更新，已标记为“已中断”（下面保留未完成步骤；对话恢复写入后会自动变回进行中）。</div>`;
+          html += stalled.map((t) => taskHtml(t, { serverTime: payload.serverTime })).join('');
+        }
+        if (completed.length) {
+          const vis = completed.slice(0, RECENT_DONE_ROWS);
+          const rest = completed.slice(RECENT_DONE_ROWS);
+          html += `<div class="section-title">已完成任务（最近 ${vis.length} 个 / 共 ${completed.length} 个）</div><div class="done-rows">${vis.map(doneRowHtml).join('')}</div>`;
+          if (rest.length) {
+            html += `<details class="recent-wrap"><summary>其余 ${rest.length} 个已完成任务（点开查看）</summary><div class="done-rows">${rest.map(doneRowHtml).join('')}</div></details>`;
+          }
+        }
+      }
+      if (errors.length) {
+        html += `<div class="card err-card"><span class="badge error">状态文件异常</span><ul class="timeline">${errors.map((e) => `<li><span>${escapeHtml(e.file)}：${escapeHtml(e.error)}</span></li>`).join('')}</ul></div>`;
+      }
+      const scrollState = captureScroll();
+      $('tasks').innerHTML = html;
+      restoreScroll(scrollState);
+    }
+    tickElapsed();
+    const staleCount = active.filter((t) => Date.now() - Number(t.fileMtime || t.updatedAt || 0) > 45000).length;
+    let warn = '';
+    if (stalled.length) warn += ` · ${stalled.length} 个已中断`;
+    if (staleCount) warn += ` · <span class="stale">${staleCount} 个超过 45 秒未更新</span>`;
+    $('overview').innerHTML = `<b>${active.length}</b> 个进行中${warn}`;
+    $('stamp').textContent = '刷新于 ' + fmtClock(Date.now());
+  }
+
+  // ---- 连接状态与自动重连 ----
+  const NORMAL_POLL_MS = 2000;
+  const RETRY_DELAYS = [1500, 3000, 5000]; // 退避：1.5s → 3s → 5s 封顶
+  let lastSuccessAt = 0;
+  let connected = true;
+  let inFlight = false;
+  let retryIndex = 0;
+  let pollTimer = null;
+  let recoveredTimer = null;
+  let recoveredUntil = 0;
+
+  function setConn(state, text) {
+    $('conn').textContent = text;
+    $('dot').style.background = state === 'ok'
+      ? 'var(--accent)'
+      : state === 'recovered' ? 'var(--accent2)' : 'var(--danger)';
+  }
+
+  function scheduleNext(delay) {
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(refresh, delay);
+  }
+
+  function showRecovered() {
+    clearTimeout(recoveredTimer);
+    recoveredUntil = Date.now() + 4000;
+    setConn('recovered', '连接已恢复');
+    recoveredTimer = setTimeout(() => { recoveredUntil = 0; setConn('ok', '实时连接'); }, 4000);
+  }
+
+  async function fetchState() {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4500);
+    try {
+      const r = await fetch('/api/state?ts=' + Date.now(), { cache: 'no-store', signal: ctrl.signal });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const data = await r.json();
+      if (!data || typeof data !== 'object') throw new Error('bad payload');
+      return data;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function refresh() {
+    if (inFlight) return Promise.resolve();
+    inFlight = true;
+    return fetchState()
+      .then((data) => {
+        lastSuccessAt = Date.now();
+        retryIndex = 0;
+        const recovered = !connected;
+        connected = true;
+        render(data);
+        if (recovered) showRecovered();
+        else if (Date.now() >= recoveredUntil) setConn('ok', '实时连接');
+        scheduleNext(NORMAL_POLL_MS);
+      })
+      .catch(() => {
+        connected = false;
+        const stamp = $('stamp');
+        if (lastSuccessAt) {
+          stamp.textContent = '上次成功更新 ' + fmtClock(lastSuccessAt);
+        } else {
+          stamp.textContent = '无法读取本机进度服务';
+        }
+        stamp.className = 'err';
+        setConn('down', '连接断开，正在自动重连…');
+        const delay = RETRY_DELAYS[Math.min(retryIndex, RETRY_DELAYS.length - 1)];
+        retryIndex = Math.min(retryIndex + 1, RETRY_DELAYS.length - 1);
+        scheduleNext(delay);
+      })
+      .finally(() => { inFlight = false; });
+  }
+
+  const refreshBtn = $('refreshBtn');
+  refreshBtn.addEventListener('click', () => {
+    if (inFlight) return;
+    refreshBtn.disabled = true;
+    refreshBtn.textContent = '刷新中…';
+    Promise.resolve(refresh()).finally(() => {
+      refreshBtn.disabled = false;
+      refreshBtn.textContent = '↻ 刷新';
+    });
+  });
+
+  // 页面从隐藏切回可见、或网络恢复时立即刷新一次。
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refresh();
+  });
+  window.addEventListener('online', () => refresh());
+  // 窗口关闭/刷新时通知服务端（窗口绑定模式下用于关闭即退出；刷新页面会在宽限期内重新轮询而取消退出）。
+  window.addEventListener('pagehide', () => {
+    try { navigator.sendBeacon('/api/window-closed?ts=' + Date.now()); } catch (e) {}
+  });
+
+  // 供自动化测试直接校验“剩 X 分 / 超过 N 分”统一 helper 与总进度加权算法。
+  window.__qbRemain = { overMinutes, remainOrOverLabel, stepTimingText, stepOverClass, progressStats, ringSegments, ringBg, fmtEstMin };
+
+  refresh();
+  scheduleNext(NORMAL_POLL_MS);
+  setInterval(tickElapsed, 1000);
+</script>
+</body>
+</html>
