@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f4f6fa">
+<meta name="theme-color" content="#F2F4F7">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -12,144 +12,192 @@
 <style>
   :root {
     color-scheme: light;
-    --bg: #f4f6fa; --card: #ffffff; --line: #e4e9f0; --text: #0f172a; --muted: #64748b;
-    --primary: #2563eb; --primary-ink: #ffffff; --soft: #eef4ff;
-    --run: #2563eb; --run-bg: #e3edff; --done: #15803d; --done-bg: #dff5e7;
-    --wait: #b45309; --wait-bg: #fdf1d8; --err: #b91c1c; --err-bg: #fde4e4;
-    --plan: #475569; --plan-bg: #e9eef4; --bar: #e2e8f0;
-    --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 6px 18px rgba(15, 23, 42, .05);
+    --bg: #F2F4F7; --card: #FFFFFF; --line: #EEF1F4; --divider: #EEF1F4;
+    --text: #1C1F24; --text-2: #6B7280; --text-3: #6B7280; --faint: #9AA1AC;
+    --accent: #0A84FF; --accent-soft: #E8F1FF;
+    --green: #34C759; --green-soft: #E7F8EC;
+    --red: #E5484D; --red-soft: #FDECEC;
+    --amber: #B8741A; --amber-soft: #FCF3E2;
+    --gray-soft: #F2F4F7;
+    --shadow: 0 1px 2px rgba(28, 31, 36, .06), 0 6px 18px rgba(28, 31, 36, .05);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
   body {
-    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
     min-height: 100dvh;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   button, input { font: inherit; color: inherit; }
   [hidden] { display: none !important; }
 
-  /* 登录页 */
+  /* ---------- 登录页 ---------- */
   .login-wrap { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px 20px; }
   .login-card {
-    width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--line);
-    border-radius: 20px; padding: 28px 22px 20px; box-shadow: var(--shadow);
+    width: 100%; max-width: 400px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 20px; padding: 28px 22px 24px; box-shadow: var(--shadow);
   }
   .brand {
-    width: 52px; height: 52px; border-radius: 15px; margin: 0 auto 14px;
+    width: 56px; height: 56px; border-radius: 16px; margin: 0 auto 16px;
     display: flex; align-items: center; justify-content: center;
-    background: linear-gradient(140deg, #3b82f6, #1d4ed8); color: #fff; font-weight: 800; font-size: 24px;
-    box-shadow: 0 8px 20px rgba(37, 99, 235, .28);
+    background: var(--accent-soft); color: var(--accent);
   }
-  .login-card h1 { margin: 0; text-align: center; font-size: 21px; font-weight: 700; letter-spacing: .3px; }
-  .login-card .sub { margin: 6px 0 22px; text-align: center; color: var(--muted); font-size: 13px; }
+  .brand svg { width: 30px; height: 30px; }
+  .login-card h1 { margin: 0; text-align: center; font-size: 30px; font-weight: 700; letter-spacing: -.2px; }
+  .login-card .sub { margin: 8px 0 24px; text-align: center; color: var(--text-2); font-size: 13px; }
   .field { display: block; margin-bottom: 14px; }
-  .field span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 12.5px; }
+  .field span { display: block; margin-bottom: 6px; color: var(--text-2); font-size: 12.5px; }
   .field input {
-    width: 100%; height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line);
-    background: var(--bg); outline: none; font-size: 16px; -webkit-appearance: none; appearance: none;
+    width: 100%; height: 48px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line);
+    background: var(--gray-soft); outline: none; font-size: 16px; -webkit-appearance: none; appearance: none;
   }
-  .field input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, .14); }
-  .err { margin: 2px 0 12px; padding: 9px 12px; border-radius: 10px; background: var(--err-bg); color: var(--err); font-size: 13px; }
+  .field input:focus { border-color: var(--accent); background: var(--card); box-shadow: 0 0 0 3px rgba(10, 132, 255, .14); }
+  .err { margin: 2px 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--red-soft); color: var(--red); font-size: 13px; }
   .primary-btn {
-    width: 100%; height: 46px; border: 0; border-radius: 12px; background: var(--primary); color: var(--primary-ink);
+    width: 100%; height: 48px; border: 0; border-radius: 14px; background: var(--accent); color: #fff;
     font-weight: 600; font-size: 16px; cursor: pointer;
   }
   .primary-btn:disabled { opacity: .6; }
-  .or-divider { display: flex; align-items: center; gap: 10px; margin: 16px 0 14px; color: var(--muted); font-size: 12.5px; }
+  .or-divider { display: flex; align-items: center; gap: 10px; margin: 18px 0 16px; color: var(--text-2); font-size: 13px; }
   .or-divider::before, .or-divider::after { content: ''; flex: 1; min-width: 0; height: 1px; background: var(--line); }
-  .login-card .foot { margin: 16px 0 0; text-align: center; color: var(--muted); font-size: 12px; }
+  .login-card .foot { margin: 18px 0 0; text-align: center; color: var(--text-2); font-size: 12px; }
 
-  /* 应用页 */
-  .top {
-    position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between;
-    padding: 12px 16px 10px; background: color-mix(in srgb, var(--bg) 88%, transparent);
-    backdrop-filter: saturate(160%) blur(12px); -webkit-backdrop-filter: saturate(160%) blur(12px);
-    border-bottom: 1px solid var(--line);
+  /* ---------- 应用页 ---------- */
+  .app { padding: 18px 16px 24px; display: flex; flex-direction: column; gap: 10px; }
+  .header { position: relative; margin-bottom: 2px; }
+  .header h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.2px; line-height: 1.2; }
+  .status-line { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--text-2); }
+  .header-stats { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--text-3); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
+  .dot.ok { background: var(--green); box-shadow: 0 0 0 3px rgba(52, 199, 89, .16); }
+  .dot.off { background: var(--red); }
+  .logout {
+    position: absolute; top: 4px; right: 0; min-width: 44px; min-height: 44px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; color: var(--text-3); background: transparent; border: none; cursor: pointer;
   }
-  .top .t1 { font-size: 17px; font-weight: 700; letter-spacing: .2px; }
-  .top .t2 { display: flex; align-items: center; gap: 6px; margin-top: 2px; color: var(--muted); font-size: 12px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
-  .dot.ok { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, .16); }
-  .dot.off { background: #ef4444; }
-  .ghost-btn {
-    height: 32px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--card);
-    color: var(--muted); font-size: 13px; cursor: pointer;
-  }
-  .banner { margin: 10px 14px 0; padding: 9px 12px; border-radius: 10px; background: var(--wait-bg); color: var(--wait); font-size: 13px; text-align: center; }
-  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px 14px 4px; }
-  .chip { background: var(--card); border: 1px solid var(--line); border-radius: 13px; padding: 10px 8px; text-align: center; }
-  .chip b { display: block; font-size: 20px; line-height: 1.2; font-weight: 700; }
-  .chip span { color: var(--muted); font-size: 12px; }
-  .chip.run b { color: var(--run); }
-  .chip.stale b { color: var(--wait); }
+  .banner { margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--amber-soft); color: var(--amber); font-size: 13px; text-align: center; }
 
-  #list { padding: 10px 14px 6px; display: flex; flex-direction: column; gap: 10px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 13px 14px 12px; box-shadow: var(--shadow); }
-  .card.active { border-color: color-mix(in srgb, var(--run) 38%, var(--line)); }
-  .card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
-  .pill { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-  .st-run { color: var(--run); background: var(--run-bg); }
-  .st-done { color: var(--done); background: var(--done-bg); }
-  .st-wait { color: var(--wait); background: var(--wait-bg); }
-  .st-err { color: var(--err); background: var(--err-bg); }
-  .st-plan { color: var(--plan); background: var(--plan-bg); }
-  .proj { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
-  .upd { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
-  .card h3 { margin: 0 0 4px; font-size: 15.5px; font-weight: 650; line-height: 1.4; word-break: break-word; }
-  .sum { margin: 0 0 9px; color: var(--muted); font-size: 12.5px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .bar { height: 6px; border-radius: 999px; background: var(--bar); overflow: hidden; }
-  .bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #3b82f6, #22c55e); transition: width .4s ease; }
-  .bar.is-done i { background: #22c55e; }
-  .bar.is-err i { background: #ef4444; }
-  .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 7px; color: var(--muted); font-size: 12px; }
-  .meta b { color: var(--text); font-weight: 600; }
-  .doing-box { margin-top: 9px; padding: 8px 10px; border-radius: 11px; background: var(--soft); display: flex; flex-direction: column; gap: 5px; }
-  .doing-line { display: flex; gap: 7px; align-items: baseline; font-size: 13px; line-height: 1.45; }
-  .agent { flex: none; padding: 1px 7px; border-radius: 6px; background: var(--card); border: 1px solid var(--line); color: var(--run); font-size: 11.5px; font-weight: 600; }
-  .doing-line .note { display: block; color: var(--muted); font-size: 12px; }
-  .blocked-box { margin-top: 8px; padding: 8px 10px; border-radius: 11px; background: var(--err-bg); color: var(--err); font-size: 12.5px; }
-  .toggle {
-    margin-top: 10px; width: 100%; height: 34px; border-radius: 10px; border: 1px dashed var(--line);
-    background: transparent; color: var(--muted); font-size: 13px; cursor: pointer;
+  /* ---------- 整体进度概览卡 ---------- */
+  .overview-card { background: var(--card); border-radius: 20px; padding: 16px; box-shadow: var(--shadow); }
+  .overview-row1 { display: flex; align-items: center; gap: 14px; }
+  .metric-col { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .metric-label { font-size: 13px; color: var(--text-2); }
+  .metric-value { font-size: 25px; font-weight: 700; line-height: 1.1; word-break: break-word; }
+  .metric-value.remaining { color: var(--green); }
+  .ring {
+    position: relative; width: 76px; height: 76px; border-radius: 50%; flex-shrink: 0;
+    background: conic-gradient(var(--gray-soft) 0 100%);
   }
-  .detail { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 9px; display: flex; flex-direction: column; gap: 6px; }
-  .step { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.45; }
-  .step .ico { flex: none; width: 16px; text-align: center; font-weight: 700; }
-  .step.done .ico { color: var(--done); } .step.doing .ico { color: var(--run); }
-  .step.blocked .ico { color: var(--err); } .step.pending .ico { color: var(--muted); }
-  .step .txt { flex: 1; min-width: 0; word-break: break-word; }
-  .step.pending .txt { color: var(--muted); }
-  .step .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
-  .step .who { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
-  .history { margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+  .ring-inner {
+    position: absolute; inset: 8px; background: #fff; border-radius: 50%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .ring-pct { font-size: 23px; font-weight: 700; line-height: 1.1; }
+  .ring-label { font-size: 13px; color: var(--text-2); margin-top: 2px; }
+  .overview-row2 { margin-top: 14px; }
+  .metric-total-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .total-label { font-size: 13px; color: var(--text-2); }
+  .confidence {
+    display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 11px;
+    background: var(--amber-soft); color: var(--amber); font-size: 13px; font-weight: 600;
+  }
+  .total-value { font-size: 19px; font-weight: 700; }
+  .segment-bar { display: flex; height: 7px; border-radius: 4px; overflow: hidden; margin-top: 10px; background: var(--gray-soft); }
+  .segment-bar > i { display: block; height: 100%; }
+  .seg-done { background: var(--green); }
+  .seg-doing { background: var(--accent); }
+  .seg-blocked { background: var(--red); }
+  .seg-pending { background: var(--amber); }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 12px; }
+  .legend-item { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-2); min-width: 0; }
+  .legend-dot { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
+  .legend-dot.done { background: var(--green); }
+  .legend-dot.doing { background: var(--accent); }
+  .legend-dot.blocked { background: var(--red); }
+  .legend-dot.pending { background: var(--amber); }
+  .legend-item b { font-weight: 600; }
+  .ov-empty { font-size: 15px; font-weight: 600; color: var(--text-2); text-align: center; padding: 8px 0 2px; }
+  .ov-empty-sub { font-size: 13px; color: var(--faint); text-align: center; padding: 2px 0 8px; }
 
-  /* 监督者状态条（对齐 index.html，浅色主题：独立巡检，不进步骤计数/计时/超时告警） */
-  .sup-bar { display: inline-flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin: 2px 0 9px; padding: 5px 11px; border-radius: 999px; border: 1px solid #c7d2fe; background: #eef2ff; color: #3730a3; font-size: 12px; line-height: 1.5; }
+  /* ---------- 任务卡 ---------- */
+  .card { background: var(--card); border-radius: 20px; padding: 16px; box-shadow: var(--shadow); }
+  .card-top { display: flex; align-items: center; gap: 8px; }
+  .pill { display: inline-flex; align-items: center; height: 24px; padding: 0 11px; border-radius: 12px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .pill-running { background: var(--accent-soft); color: var(--accent); }
+  .pill-stalled, .pill-err { background: var(--red-soft); color: var(--red); }
+  .pill-done { background: var(--green-soft); color: var(--green); }
+  .pill-wait { background: var(--amber-soft); color: var(--amber); }
+  .pill-plan { background: var(--gray-soft); color: var(--text-2); }
+  .proj { color: var(--text-3); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  .upd { color: var(--text-3); font-size: 13px; white-space: nowrap; margin-left: auto; }
+  .card h3 { margin: 10px 0 0; font-size: 21px; font-weight: 700; line-height: 1.35; word-break: break-word; }
+  .sum { margin: 6px 0 0; color: var(--text-2); font-size: 14px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+  /* 监督者状态条：独立巡检，不进步骤计数/进度/计时/超时告警 */
+  .sup-bar { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 8px 0 0; padding: 0; border: 0; background: transparent; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+  .sup-bar .s-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
   .sup-bar b { font-weight: 700; }
   .sup-bar .sup-label { font-weight: 600; }
-  .sup-bar.done { border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }
-  .sup-bar.blocked { border-color: #fecaca; background: #fef2f2; color: #b42323; }
-  .sup-bar.waiting { border-color: #fde68a; background: #fffbeb; color: #92600a; }
+  .sup-bar.done .s-dot { background: var(--green); }
+  .sup-bar.blocked .s-dot { background: var(--red); }
+  .sup-bar.waiting .s-dot { background: var(--amber); }
 
-  /* 超预估两级底色 + 介入徽标（阈值/文案与 index.html 一致） */
-  .flag.call { flex: 0 0 auto; font-size: 10.5px; padding: 0 6px; border-radius: 5px; line-height: 1.6; font-weight: 700; color: #b42323; background: #fdecec; border: 1px solid #e9a0a0; }
-  .step-over { background: #fdf1df; border: 1px solid #f1c98a; border-radius: 10px; }
-  .step-over.over-big { background: #ffe5e5; border-color: #e07a7a; }
-  .item-timing.over { color: #a86400; font-weight: 800; }
-  .item-timing.over-big { color: #b42323; font-weight: 900; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; color: var(--text-2); font-size: 13px; }
+  .meta b { color: var(--text); font-weight: 600; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .bar { flex: 1; height: 5px; border-radius: 3px; background: var(--gray-soft); overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0%; border-radius: 3px; background: var(--accent); transition: width .4s ease; }
+  .bar.is-done > i { background: var(--green); }
+  .bar.is-err > i { background: var(--red); }
+  .bar-pct { font-size: 13px; color: var(--faint); white-space: nowrap; }
 
-  .empty { margin: 36px 0; text-align: center; color: var(--muted); font-size: 14px; }
-  .who-foot { padding: 10px 16px 22px; text-align: center; color: var(--muted); font-size: 12px; }
+  .doing-box { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .doing-line { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.45; }
+  .agent { flex: none; padding: 1px 7px; border-radius: 6px; background: var(--gray-soft); border: 1px solid var(--line); color: var(--accent); font-size: 11.5px; font-weight: 600; }
+  .doing-line .note { display: block; color: var(--text-2); font-size: 12.5px; }
+  .blocked-box { margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: var(--red-soft); color: var(--red); font-size: 13px; }
+
+  .badge {
+    display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 11px;
+    font-size: 13px; font-weight: 600; white-space: nowrap; flex-shrink: 0;
+  }
+  .badge-call { background: var(--red-soft); color: var(--red); }
+  .badge-over { background: var(--amber-soft); color: var(--amber); }
+  .badge-todo { background: var(--gray-soft); color: var(--text-2); }
+  .badge-done { background: var(--green-soft); color: var(--green); }
+  .step-time { font-size: 14px; margin-top: 6px; }
+  .step-time.red { color: var(--red); }
+  .step-time.amber { color: var(--amber); }
+  .step-meta { font-size: 13px; color: var(--text-3); margin-top: 4px; }
+
+  .toggle {
+    display: flex; align-items: center; justify-content: center; width: 100%;
+    min-height: 44px; margin-top: 10px; border: none; border-radius: 14px;
+    background: var(--gray-soft); font-size: 14px; color: var(--text-2); cursor: pointer;
+  }
+  .detail { margin-top: 8px; display: flex; flex-direction: column; gap: 0; }
+  .step { padding: 12px 0; border-top: 1px solid var(--divider); }
+  .step:first-child { border-top: none; }
+  .step-head { display: flex; align-items: flex-start; gap: 8px; }
+  .step-title { flex: 1; min-width: 0; font-size: 15.5px; font-weight: 600; line-height: 1.4; word-break: break-word; }
+  .step.pending .step-title { color: var(--text-2); }
+  .step .sub { display: block; color: var(--text-2); font-size: 12.5px; margin-top: 1px; }
+  .history { margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--line); color: var(--text-2); font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+
+  .empty { margin: 24px 0; text-align: center; color: var(--text-2); font-size: 14px; }
+  .who-foot { padding: 10px 16px 22px; text-align: center; color: var(--text-2); font-size: 12px; }
 </style>
 </head>
 <body>
 
 <div id="loginView" class="login-wrap">
   <form id="loginForm" class="login-card" autocomplete="on">
-    <div class="brand">A</div>
+    <div class="brand" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </div>
     <h1>Agent 实时进度</h1>
-    <p class="sub">请登录后查看任务实时进度</p>
+    <p class="sub">登录后查看手机端任务进度</p>
     <button id="unifiedLoginBtn" class="primary-btn" type="button">通过统一账号登录</button>
     <div class="or-divider">或使用账号密码登录</div>
     <label class="field"><span>账号</span><input id="nameInput" name="username" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="统一账号用户名" required></label>
@@ -161,16 +209,17 @@
 </div>
 
 <div id="appView" hidden>
-  <header class="top">
-    <div>
-      <div class="t1">Agent 实时进度</div>
-      <div class="t2"><span id="syncDot" class="dot"></span><span id="syncText">连接中…</span></div>
-    </div>
-    <button id="logoutBtn" class="ghost-btn" type="button">退出</button>
-  </header>
-  <div id="netBanner" class="banner" hidden>网络断开，正在自动重连…</div>
-  <section class="summary" id="summary"></section>
-  <main id="list"></main>
+  <div class="app">
+    <header class="header">
+      <h1>Agent 进度</h1>
+      <div class="status-line"><span id="syncDot" class="dot"></span><span id="syncText">连接中…</span></div>
+      <div class="header-stats" id="headerStats"></div>
+      <button id="logoutBtn" class="logout" type="button">退出</button>
+    </header>
+    <div id="netBanner" class="banner" hidden>网络断开，正在自动重连…</div>
+    <section id="overview" data-role="overview-card"></section>
+    <main id="list"></main>
+  </div>
   <footer class="who-foot" id="who"></footer>
 </div>
 
@@ -180,12 +229,13 @@
   var TOK = 'agent_monitor_token_v1';
   var USR = 'agent_monitor_user_v1';
   var STATUS = {
-    planning: ['规划中', 'st-plan'], running: ['进行中', 'st-run'], waiting: ['等待中', 'st-wait'],
-    completing: ['收尾中', 'st-run'], completed: ['已完成', 'st-done'], stalled: ['已中断', 'st-stall'], error: ['异常', 'st-err']
+    planning: ['规划中', 'pill-plan'], running: ['进行中', 'pill-running'], waiting: ['等待中', 'pill-wait'],
+    completing: ['收尾中', 'pill-running'], completed: ['已完成', 'pill-done'], stalled: ['已中断', 'pill-stalled'], error: ['异常', 'pill-err']
   };
   var ACTIVE = { planning: 1, running: 1, waiting: 1, completing: 1 };
   // 服务端 3 分钟无更新且无活跃 runs 心跳即标记 stalled；客户端仅作兜底，不使用 45 秒硬编码。
   var STALL_FALLBACK_MS = 3 * 60000;
+  var ONE_MIN_MS = 60000;
   var $ = function (id) { return document.getElementById(id); };
   var token = '';
   var user = null;
@@ -220,6 +270,24 @@
     if (m < 1) return '不到 1 分钟';
     if (m < 60) return m + ' 分钟';
     return Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分';
+  }
+  // 分秒口径，与桌面 fmtDuration 一致（用于概览卡「已用」实时推进）。
+  function fmtDuration(ms) {
+    if (!Number.isFinite(ms) || ms < 0) return '0 秒';
+    var sec = Math.floor(ms / 1000);
+    if (sec < 60) return sec + ' 秒';
+    var min = Math.floor(sec / 60), s = sec % 60;
+    if (min < 60) return min + ' 分' + (s ? ' ' + s + ' 秒' : '');
+    var h = Math.floor(min / 60), m = min % 60;
+    return h + ' 小时' + (m ? ' ' + m + ' 分' : '');
+  }
+  // 分钟口径，与桌面 fmtLeftMin 一致（共 / 还剩 / 图例分段）。
+  function fmtLeftMin(ms) {
+    var n = Number(ms);
+    if (!Number.isFinite(n) || n <= 0) return '0 分';
+    var m = Math.round(n / ONE_MIN_MS);
+    if (m === 0) return '不到 1 分';
+    return m + ' 分';
   }
   function leafSteps(t) {
     var steps = Array.isArray(t.steps) ? t.steps : [];
@@ -293,6 +361,113 @@
     if (!ACTIVE[t.status]) return false;
     if (t.updatedAt && now - Number(t.updatedAt) > STALL_FALLBACK_MS) return true;
     return false;
+  }
+
+  // ── 统一时间模型（口径与 index.html computeTimeModel 完全一致）──────────────
+  // 已用 = 实际活跃用时（每秒实时走）；还剩 = 正在做剩余 + 阻塞预估 + 待做预估（多代理并行按关键路径取 max）；
+  // 共 = 已用 + 还剩；完成百分比 = 已用 / 共。四段进度环按同一模型切分（已完成段 = 已用实际时长）。
+  function computeTimeModel(t, work, now, serverTime) {
+    var task = t || {};
+    var status = task.status || 'running';
+    var live = !!ACTIVE[status];
+    var isDoneTask = status === 'completed';
+    var n = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+    var srv = Number.isFinite(Number(serverTime)) ? Number(serverTime) : n;
+    var delta = live ? Math.max(0, n - srv) : 0;
+    var elapsedMs = Math.max(0, (Number(task.activeMs) || 0) + delta);
+    if (isDoneTask && isNum(task.actualMin) && Number(task.actualMin) > 0) elapsedMs = Number(task.actualMin) * ONE_MIN_MS;
+    var rawLeaves = (work && Array.isArray(work.leaves)) ? work.leaves : [];
+    var leaves = rawLeaves.filter(function (s) { return !isSupervisorStep(s); });
+    var onlySupervisor = rawLeaves.length > 0 && leaves.length === 0;
+    var byAgentDoing = new Map(), byAgentPending = new Map(), byAgentBlocked = new Map();
+    var doingElapsedMs = 0, doneActualMs = 0;
+    var doneCount = 0, doingCount = 0, blockedCount = 0, pendingCount = 0, doneUnknown = 0, missingEst = 0, anyEst = false;
+    for (var i = 0; i < leaves.length; i++) {
+      var s = leaves[i];
+      var est = Number(s.estimateMin) || 0;
+      if (est > 0) anyEst = true; else missingEst += 1;
+      var estMs = est > 0 ? est * ONE_MIN_MS : ONE_MIN_MS;
+      var stt = s.status || 'pending';
+      var key = String(s.agent || '');
+      if (stt === 'done') {
+        doneCount += 1;
+        var a = Number(s.actualMin) || 0;
+        if (a > 0) doneActualMs += a * ONE_MIN_MS; else doneUnknown += 1;
+      } else if (stt === 'doing') {
+        doingCount += 1;
+        var start = Number(s.startedAtMs) || 0;
+        var refEnd = live ? n : srv;
+        var el = start > 0 ? Math.max(0, refEnd - start) : 0;
+        doingElapsedMs += el;
+        byAgentDoing.set(key, (byAgentDoing.get(key) || 0) + Math.max(0, estMs - el));
+      } else if (stt === 'blocked') {
+        blockedCount += 1;
+        byAgentBlocked.set(key, (byAgentBlocked.get(key) || 0) + estMs);
+      } else {
+        pendingCount += 1;
+        byAgentPending.set(key, (byAgentPending.get(key) || 0) + estMs);
+      }
+    }
+    var maxOf = function (map) { var m = 0; map.forEach(function (v) { if (v > m) m = v; }); return m; };
+    var doingRemainMs = maxOf(byAgentDoing);
+    var blockedMs = maxOf(byAgentBlocked);
+    var pendingMs = maxOf(byAgentPending);
+    var remainingMs = null, totalMs = null, pct = null, segs;
+    if (isDoneTask) {
+      remainingMs = 0;
+      totalMs = elapsedMs;
+      pct = 100;
+      segs = { doneMs: elapsedMs, doingMs: 0, blockedMs: 0, pendingMs: 0 };
+    } else if (onlySupervisor) {
+      remainingMs = 0;
+      totalMs = elapsedMs;
+      pct = totalMs > 0 ? 100 : null;
+      segs = { doneMs: elapsedMs, doingMs: 0, blockedMs: 0, pendingMs: 0 };
+    } else if (leaves.length) {
+      remainingMs = doingRemainMs + blockedMs + pendingMs;
+      totalMs = elapsedMs + remainingMs;
+      pct = totalMs > 0 ? Math.min(100, Math.round(elapsedMs / totalMs * 100)) : null;
+      segs = { doneMs: elapsedMs, doingMs: doingRemainMs, blockedMs: blockedMs, pendingMs: pendingMs };
+    } else {
+      if (isNum(task.remainingMin)) remainingMs = Math.max(0, Number(task.remainingMin) * ONE_MIN_MS);
+      else if (isNum(task.currentEstimateMin)) remainingMs = Math.max(0, Number(task.currentEstimateMin) * ONE_MIN_MS - elapsedMs);
+      if (remainingMs != null) {
+        totalMs = elapsedMs + remainingMs;
+        pct = totalMs > 0 ? Math.min(100, Math.round(elapsedMs / totalMs * 100)) : null;
+      }
+      segs = { doneMs: elapsedMs, doingMs: 0, blockedMs: 0, pendingMs: remainingMs || 0 };
+    }
+    var equalWeight = leaves.length > 0 && !anyEst;
+    var lowConf = leaves.length > 0
+      ? (equalWeight || missingEst > 0 || task.estimateBackfill === true || task.estimateBasis === 'backfill' || task.estimateConfidence === 'low')
+      : (task.estimateConfidence === 'low');
+    return {
+      status: status, live: live, isDoneTask: isDoneTask, elapsedMs: elapsedMs, remainingMs: remainingMs, totalMs: totalMs, pct: pct,
+      doingRemainMs: doingRemainMs, doingElapsedMs: doingElapsedMs, blockedMs: blockedMs, pendingMs: pendingMs, doneActualMs: doneActualMs,
+      counts: { done: doneCount, doing: doingCount, blocked: blockedCount, pending: pendingCount },
+      doneUnknown: doneUnknown, missingEst: missingEst, equalWeight: equalWeight, lowConf: lowConf, segs: segs,
+      hasEstimate: totalMs != null
+    };
+  }
+  function ringBgSegs(segs) {
+    var s = segs || {};
+    var d = Math.max(0, Number(s.doneMs) || 0), g = Math.max(0, Number(s.doingMs) || 0), b = Math.max(0, Number(s.blockedMs) || 0), p = Math.max(0, Number(s.pendingMs) || 0);
+    var t = d + g + b + p;
+    if (!(t > 0)) return 'conic-gradient(var(--gray-soft) 0 100%)';
+    var a1 = d / t * 100, a2 = a1 + g / t * 100, a3 = a2 + b / t * 100;
+    return 'conic-gradient(var(--green) 0 ' + a1 + '%, var(--accent) ' + a1 + '% ' + a2 + '%, var(--red) ' + a2 + '% ' + a3 + '%, var(--amber) ' + a3 + '% 100%)';
+  }
+
+  // 当前主任务：优先 running/planning/completing，其次 waiting，再 stalled，最后第一个任务。
+  function pickPrimaryTask(tasks, now) {
+    var order = { running: 0, planning: 1, completing: 2, waiting: 3 };
+    var actives = tasks.filter(function (t) { return ACTIVE[t.status]; });
+    if (actives.length) {
+      return actives.slice().sort(function (a, b) { return (order[a.status] == null ? 9 : order[a.status]) - (order[b.status] == null ? 9 : order[b.status]); })[0];
+    }
+    var stalled = tasks.find(function (t) { return isStalledTask(t, now); });
+    if (stalled) return stalled;
+    return tasks[0] || null;
   }
 
   function showLogin(msg) {
@@ -542,6 +717,53 @@
     return '<span class="item-timing ' + ov + '">' + esc(parts.join(' · ')) + '</span>';
   }
 
+  // ── 概览卡渲染（当前主任务 + 统一时间模型）──────────────
+  function renderOverview(t, now, serverTime) {
+    var box = $('overview');
+    box.dataset.role = 'overview-card';
+    if (!t) {
+      box.innerHTML = '<div class="ov-empty">暂无任务</div><div class="ov-empty-sub">等待任务数据同步</div>';
+      return;
+    }
+    var model = computeTimeModel(t, { leaves: leafSteps(t) }, now, serverTime);
+    var segs = model.segs;
+    var segTotal = Math.max(0, segs.doneMs + segs.doingMs + segs.blockedMs + segs.pendingMs);
+    var w = function (v) { return segTotal > 0 ? Math.round(v / segTotal * 1000) / 10 : 0; };
+    var pct = model.pct == null ? '—' : model.pct + '%';
+    var used = fmtDuration(model.elapsedMs);
+    var remain = model.remainingMs == null ? '—' : '还剩 ' + fmtLeftMin(model.remainingMs);
+    var total = model.totalMs == null ? '—' : '共 ' + fmtLeftMin(model.totalMs);
+
+    var html = '';
+    html += '<div class="overview-row1">';
+    html += '<div class="metric-col" data-role="metric-used"><span class="metric-label">已用</span><span class="metric-value" data-role="metric-used-value">' + esc(used) + '</span></div>';
+    html += '<div class="metric-col" data-role="metric-remaining"><span class="metric-label">剩余时间</span><span class="metric-value remaining" data-role="metric-remaining-value">' + esc(remain) + '</span></div>';
+    html += '<div class="ring" data-role="progress-ring" data-pct="' + esc(model.pct == null ? '' : model.pct) + '" data-elapsed-ms="' + Math.round(model.elapsedMs) + '" data-remaining-ms="' + (model.remainingMs == null ? '' : Math.round(model.remainingMs)) + '" data-total-ms="' + (model.totalMs == null ? '' : Math.round(model.totalMs)) + '" style="background:' + ringBgSegs(segs) + '">';
+    html += '<div class="ring-inner"><span class="ring-pct">' + esc(pct) + '</span><span class="ring-label">已完成</span></div></div>';
+    html += '</div>';
+
+    html += '<div class="overview-row2">';
+    html += '<div class="metric-total-line" data-role="metric-total">';
+    html += '<span class="total-label">预估总用时</span>';
+    if (model.lowConf) html += '<span class="confidence" data-role="low-confidence">低置信</span>';
+    html += '<span class="total-value" data-role="metric-total-value">' + esc(total) + '</span>';
+    html += '</div>';
+    html += '<div class="segment-bar" data-role="segment-bar">';
+    html += '<i class="seg-done" data-role="seg-done" style="width:' + w(segs.doneMs) + '%"></i>';
+    html += '<i class="seg-doing" data-role="seg-doing" style="width:' + w(segs.doingMs) + '%"></i>';
+    html += '<i class="seg-blocked" data-role="seg-blocked" style="width:' + w(segs.blockedMs) + '%"></i>';
+    html += '<i class="seg-pending" data-role="seg-pending" style="width:' + w(segs.pendingMs) + '%"></i>';
+    html += '</div>';
+    html += '<div class="legend">';
+    html += '<div class="legend-item" data-role="legend-completed" data-ms="' + Math.round(model.elapsedMs) + '"><span class="legend-dot done"></span>已完成 <b>' + esc(fmtLeftMin(model.elapsedMs)) + '</b>（实际）</div>';
+    html += '<div class="legend-item" data-role="legend-doing" data-ms="' + Math.round(model.doingRemainMs) + '"><span class="legend-dot doing"></span>正在做 剩 <b>' + esc(fmtLeftMin(model.doingRemainMs)) + '</b></div>';
+    html += '<div class="legend-item" data-role="legend-blocked" data-ms="' + Math.round(model.blockedMs) + '"><span class="legend-dot blocked"></span>阻塞 <b>' + esc(fmtLeftMin(model.blockedMs)) + '</b></div>';
+    html += '<div class="legend-item" data-role="legend-pending" data-ms="' + Math.round(model.pendingMs) + '"><span class="legend-dot pending"></span>待做 <b>' + esc(fmtLeftMin(model.pendingMs)) + '</b></div>';
+    html += '</div>';
+    html += '</div>';
+    box.innerHTML = html;
+  }
+
   function renderCard(t, now) {
     now = now || Date.now();
     var rawLeaves = leafSteps(t);
@@ -553,11 +775,11 @@
     var blocked = leaves.filter(function (s) { return s.status === 'blocked'; });
     var active = !!ACTIVE[t.status];
     var stalled = isStalledTask(t, now);
-    var st = STATUS[t.status] || [t.status || '未知', 'st-plan'];
+    var st = STATUS[t.status] || [t.status || '未知', 'pill-plan'];
     var pct = total ? Math.round(done / total * 100) : (active ? null : Math.max(0, Math.min(100, Number(t.percent) || 0)));
     var open = !!expanded[t.id];
     var onlySup = total === 0 && sups.length > 0;
-    var html = '<article class="card' + (active ? ' active' : '') + '" data-id="' + esc(t.id) + '">';
+    var html = '<article class="card" data-id="' + esc(t.id) + '" data-role="task-card">';
     html += '<div class="card-top"><span class="pill ' + st[1] + '">' + esc(stalled ? '已中断' : st[0]) + '</span>';
     html += '<span class="proj">' + esc(t.project || t.conversation || '') + '</span>';
     html += '<span class="upd">' + esc(t.updatedAt ? rel(t.updatedAt, now) + '更新' : '') + '</span></div>';
@@ -568,17 +790,17 @@
     if (sups.length) {
       var sup = supervisorLabel(sups);
       var supTip = sups.map(function (x) { return x.title || ''; }).filter(Boolean).join('；') || '监督者全流程巡检';
-      html += '<div class="sup-bar ' + sup.cls + '" data-supervisor-status="' + esc(sup.cls) + '" title="' + esc(supTip) + '"><b>监督者</b><span class="sup-label">' + esc(sup.label) + '</span></div>';
+      html += '<div class="sup-bar ' + sup.cls + '" data-supervisor-status="' + esc(sup.cls) + '" title="' + esc(supTip) + '"><span class="s-dot"></span><b>监督者</b><span class="sup-label"> · ' + esc(sup.label) + '</span></div>';
     }
 
     if (!onlySup) {
-      html += '<div class="bar' + (t.status === 'completed' ? ' is-done' : stalled ? ' is-err' : '') + '"><i style="width:' + (pct == null ? 0 : pct) + '%"></i></div>';
       html += '<div class="meta">';
       if (total) html += '<span>步骤 <b>' + done + '/' + total + '</b></span>';
       if (t.activeMs) html += '<span>已用 <b>' + esc(fmtMin(t.activeMs / 60000)) + '</b></span>';
       if (active && t.remainingMin != null) html += '<span title="' + esc(t.estimateConfidenceNote || '') + '">预计还剩 <b>' + esc(fmtMin(t.remainingMin)) + '</b></span>';
       if (t.agent) html += '<span>代理 <b>' + esc(t.agent) + '</b></span>';
       html += '</div>';
+      html += '<div class="bar-row"><div class="bar' + (t.status === 'completed' ? ' is-done' : stalled ? ' is-err' : '') + '"><i style="width:' + (pct == null ? 0 : pct) + '%"></i></div><span class="bar-pct">' + (pct == null ? '' : pct + '%') + '</span></div>';
     }
 
     if (doing.length) {
@@ -588,37 +810,51 @@
         var est = Number(s.estimateMin) || 0;
         var elapsed = startMs > 0 ? Math.max(0, now - startMs) : 0;
         var overCls = startMs > 0 ? stepOverClass(elapsed, est) : '';
-        var call = /over-big/.test(overCls) ? '<span class="flag call">需监督者介入</span>' : '';
-        html += '<div class="doing-line' + (overCls ? ' ' + cardOverClass(elapsed, est) : '') + '"><span class="agent">' + esc(s.agent || '代理') + '</span>' + call + '<span>' + esc(s.title || '') +
-          (s.note ? '<span class="note">' + esc(s.note) + '</span>' : '') + stepTimingHtml(s, now) + '</span></div>';
+        var call = /over-big/.test(overCls) ? '<span class="badge badge-call flag call" data-role="call-badge">需监督者介入</span>' : '';
+        var amber = (!call && overCls) ? '<span class="badge badge-over" data-role="over-yellow">超预估</span>' : '';
+        html += '<div class="doing-line"><span class="agent">' + esc(s.agent || '代理') + '</span><div><div>' + esc(s.title || '') + (call || amber) +
+          (s.note ? '<span class="note">' + esc(s.note) + '</span>' : '') + stepTimingHtml(s, now) + '</div></div></div>';
       });
       html += '</div>';
     }
     if (blocked.length) {
       html += '<div class="blocked-box">阻塞：' + blocked.map(function (s) { return esc((s.agent ? s.agent + ' · ' : '') + (s.title || '') + (s.note ? '（' + s.note + '）' : '')); }).join('；') + '</div>';
     }
-    if (total) html += '<button class="toggle" type="button" data-toggle="' + esc(t.id) + '">' + (open ? '收起步骤 ▴' : '查看步骤 ▾') + '</button>';
+    if (total) html += '<button class="toggle" type="button" data-toggle="' + esc(t.id) + '">' + (open ? '收起步骤 ▴' : '展开步骤 ▾') + '</button>';
     if (open) {
       html += '<div class="detail">';
       var order = { doing: 0, blocked: 1, pending: 2, done: 3 };
       var sorted = leaves.slice().sort(function (a, b) { return (order[a.status] == null ? 9 : order[a.status]) - (order[b.status] == null ? 9 : order[b.status]); });
-      var ico = { done: '✓', doing: '●', blocked: '!', pending: '○' };
       sorted.forEach(function (s) {
         var cls = ['done', 'doing', 'blocked', 'pending'].indexOf(s.status) >= 0 ? s.status : 'pending';
-        var rowCls = '';
+        var startMs = Number(s.startedAtMs) || 0;
+        var est = Number(s.estimateMin) || Number(s.estimateHighMin) || 0;
+        var elapsed = startMs > 0 ? Math.max(0, now - startMs) : 0;
+        var overCls = startMs > 0 ? stepOverClass(elapsed, est) : '';
+        var badge = '';
+        if (cls === 'done') badge = '<span class="badge badge-done">已完成</span>';
+        else if (/over-big/.test(overCls)) badge = '<span class="badge badge-call flag call" data-role="call-badge">需监督者介入</span>';
+        else if (overCls) badge = '<span class="badge badge-over" data-role="over-yellow">超预估</span>';
+        else badge = '<span class="badge badge-todo">待做</span>';
+
         var sub = '';
+        var timeCls = '';
         if (cls === 'done') {
           var estD = Number(s.estimateMin) || Number(s.estimateHighMin) || 0;
           var hasActual = isNum(s.actualMin) && Number(s.actualMin) > 0;
-          if (hasActual && estD > 0) rowCls = cardOverClass(Number(s.actualMin) * 60000, estD);
           var ov = hasActual ? overrunInfo(s.actualMin, estD) : null;
           var overN = hasActual && estD > 0 ? overMinutes(Number(s.actualMin) * 60000, estD) : null;
-          sub = ' · 实际 ' + (hasActual ? s.actualMin + ' 分' : '未知') + (estD > 0 ? ' · 预估 ' + estD + ' 分' : '') + (overN != null ? ' · 超过 ' + overN + ' 分' : '');
+          sub = '实际 ' + (hasActual ? s.actualMin + ' 分' : '未知') + (estD > 0 ? ' · 预估 ' + estD + ' 分' : '') + (overN != null ? ' · 超过 ' + overN + ' 分' : '');
+          if (ov && ov.cls === 'over-big') timeCls = ' red';
+          else if (ov) timeCls = ' amber';
+        } else if (overCls) {
+          timeCls = /over-big/.test(overCls) ? ' red' : ' amber';
         }
-        html += '<div class="step ' + cls + (rowCls ? ' ' + rowCls : '') + '"><span class="ico">' + (ico[cls] || '○') + '</span><span class="txt">' + esc(s.title || '') +
-          (s.result ? '<span class="sub">' + esc(s.result) + '</span>' : (s.note ? '<span class="sub">' + esc(s.note) + '</span>' : '')) +
-          (sub ? '<span class="sub">' + esc(sub.replace(/^ · /, '')) + '</span>' : '') +
-          '</span><span class="who">' + esc(s.agent || '') + '</span></div>';
+        var timing = stepTimingHtml(s, now);
+        html += '<div class="step ' + cls + '"><div class="step-head"><span class="step-title">' + esc(s.title || '') + '</span>' + badge + '</div>';
+        if (timing) html += '<div class="step-time' + timeCls + '">' + timing + '</div>';
+        if (s.result || s.note || sub) html += '<div class="sub">' + esc(s.result || s.note || sub) + '</div>';
+        html += '<div class="step-meta">' + esc(s.agent || '') + (sub && !s.result && !s.note ? ' · ' + esc(sub) : '') + '</div></div>';
       });
       if (Array.isArray(t.history) && t.history.length) {
         html += '<div class="history">';
@@ -639,10 +875,9 @@
     var tasks = s && Array.isArray(s.tasks) ? s.tasks : [];
     var active = s && typeof s.activeCount === 'number' ? s.activeCount : tasks.filter(function (t) { return ACTIVE[t.status]; }).length;
     var stalledCount = tasks.filter(function (t) { return isStalledTask(t, now); }).length;
-    var sum = '<div class="chip run"><b>' + active + '</b><span>进行中</span></div>' +
-      '<div class="chip"><b>' + tasks.length + '</b><span>全部任务</span></div>' +
-      '<div class="chip' + (stalledCount ? ' stale' : '') + '"><b>' + stalledCount + '</b><span>已中断</span></div>';
-    $('summary').innerHTML = sum;
+    $('headerStats').textContent = tasks.length + ' 个任务 · ' + active + ' 进行中 · ' + stalledCount + ' 已中断';
+    var primary = pickPrimaryTask(tasks, now);
+    renderOverview(primary, now, j.serverTime);
     if (!tasks.length) {
       $('list').innerHTML = '<div class="empty">' + (s ? '还没有任务' : '本机还没有向云端同步数据') + '</div>';
     } else {
@@ -653,7 +888,7 @@
   }
 
   function renderSummaryOnly(j) {
-    // 卡片内容未变时只刷新相对时间文字
+    // 卡片内容未变时只刷新相对时间文字与概览卡实时推进
     var now = j.serverTime || Date.now();
     document.querySelectorAll('.card').forEach(function (el) {
       var id = el.getAttribute('data-id');
@@ -661,6 +896,10 @@
       var upd = el.querySelector('.upd');
       if (t && upd && t.updatedAt) upd.textContent = rel(t.updatedAt, now) + '更新';
     });
+    if (data) {
+      var tasks = data.state && Array.isArray(data.state.tasks) ? data.state.tasks : [];
+      renderOverview(pickPrimaryTask(tasks, now), now, data.serverTime);
+    }
     var u = j.user || user || {};
     $('who').textContent = (u.name ? '当前账号：' + u.name + ' · ' : '') + (j.syncedAt ? '数据同步于 ' + rel(j.syncedAt, now) : '');
   }
@@ -783,7 +1022,7 @@
     if (document.visibilityState === 'visible' && token) refresh();
   });
 
-  // 供 parity 测试抽取调用（浏览器内不依赖该导出）。
+  // 供 parity / overview 测试抽取调用（浏览器内不依赖该导出）。
   window.__amMobile = {
     isSupervisorStep: isSupervisorStep,
     isSupervisorName: isSupervisorName,
@@ -796,8 +1035,14 @@
     supervisorLabel: supervisorLabel,
     isStalledTask: isStalledTask,
     renderCard: renderCard,
+    renderOverview: renderOverview,
     leafSteps: leafSteps,
-    isNum: isNum
+    isNum: isNum,
+    computeTimeModel: computeTimeModel,
+    fmtLeftMin: fmtLeftMin,
+    fmtDuration: fmtDuration,
+    ringBgSegs: ringBgSegs,
+    pickPrimaryTask: pickPrimaryTask
   };
 
   var cb = parseCallbackUrl();

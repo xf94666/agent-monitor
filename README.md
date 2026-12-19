@@ -53,6 +53,8 @@ node cloud.mjs              # 本机试跑云端中转（需配 MONITOR_SYNC_KEY
 
 ## Android 套壳
 
+当前版本：`0.0.3`（versionCode `3`）。手机端页面与 Android 配置/离线页已统一为 direction-b 视觉风格。
+
 ```powershell
 $env:JAVA_HOME='<jdk>'; $env:ANDROID_HOME='<android-sdk>'
 pwsh -NoProfile -File android\build.ps1
