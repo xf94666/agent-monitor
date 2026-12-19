@@ -47,7 +47,15 @@ if (-not $androidJar) { throw '找不到 platforms 下的 android.jar' }
 $ksDir = Join-Path $repoRoot '.local'
 $defaultKs = Join-Path $ksDir 'agentmonitor.keystore'
 $ks = if ($Keystore) { [System.IO.Path]::GetFullPath($Keystore) } else { $defaultKs }
-$ksPass = 'agentmonitor'
+$ksPass = $env:AGENTMONITOR_KS_PASS
+if (-not $ksPass) {
+  $ksInfo = Join-Path $ksDir 'keystore.txt'
+  if (Test-Path -LiteralPath $ksInfo) {
+    $m = Select-String -LiteralPath $ksInfo -Pattern 'storepass[^\r\n:：]*[:：]\s*(\S+)' | Select-Object -First 1
+    if ($m) { $ksPass = $m.Matches[0].Groups[1].Value }
+  }
+}
+if (-not $ksPass) { throw '缺少 keystore 口令：请设置环境变量 AGENTMONITOR_KS_PASS 或在本地 .local\keystore.txt 提供（不入库）' }
 if (-not (Test-Path -LiteralPath $ks)) {
   throw "签名 keystore 不存在：$ks（请放置既有 .local\agentmonitor.keystore，本脚本不生成新密钥）"
 }
@@ -167,3 +175,4 @@ if ($digest.Success) {
 
 $size = [math]::Round((Get-Item $apk).Length / 1KB)
 Write-Host "完成：$apk（$size KB，版本 $versionName / $verCode）"
+
