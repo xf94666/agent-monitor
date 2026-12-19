@@ -291,7 +291,10 @@ public class MainActivity extends Activity {
         serverInput.setSingleLine(true);
         serverInput.setHint("例如 https://你的服务器/monitor/");
         serverInput.setTextSize(16);
+        serverInput.setTextColor(0xFF1B2733);
+        serverInput.setHintTextColor(0xFF8A9AAB);
         serverInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        serverInput.setPadding(dp(4), dp(10), dp(4), dp(10));
         LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         inputLp.bottomMargin = dp(10);
@@ -308,6 +311,11 @@ public class MainActivity extends Activity {
 
         Button btn = new Button(this);
         btn.setText("连接服务器");
+        btn.setTextColor(0xFFFFFFFF);
+        btn.setTextSize(16);
+        btn.setAllCaps(false);
+        btn.setBackgroundColor(0xFF2563EB);
+        btn.setPadding(dp(12), dp(12), dp(12), dp(12));
         btn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { onConnectClicked(); }
         });
