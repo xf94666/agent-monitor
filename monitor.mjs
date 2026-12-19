@@ -2,11 +2,14 @@
 // Agent 实时进度窗口（固定本机工具）：单窗口同时显示多个对话 / 多个代理的任务进度。
 // 每个任务在 tasks/ 下用独立 JSON 文件记录，互不覆盖；页面每 2 秒读取 /api/state。
 import { spawn, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { estimateTask, aggregateStepEstimates, readHistory } from './estimate.mjs';
 
@@ -793,6 +796,126 @@ function readTasks() {
   return { tasks: list, errors };
 }
 
+// ── 云端同步（可选，手机端在线版） ─────────────────────────────
+// 配置来源（按优先级）：环境变量 QB_MONITOR_PUSH_URL / QB_MONITOR_PUSH_KEY，其次数据目录下 push.json { url, key }。
+// 未配置时完全不启动推送，不影响本机使用与测试。
+const PUSH_CONFIG_FILE = path.join(DATA_DIR, 'push.json');
+function loadPushConfig() {
+  let url = String(process.env.QB_MONITOR_PUSH_URL || '').trim();
+  let key = String(process.env.QB_MONITOR_PUSH_KEY || '').trim();
+  if (!url || !key) {
+    try {
+      const j = JSON.parse(fs.readFileSync(PUSH_CONFIG_FILE, 'utf8'));
+      if (j && typeof j === 'object') {
+        url = url || String(j.url || '').trim();
+        key = key || String(j.key || '').trim();
+      }
+    } catch (e) { /* 没有配置文件 */ }
+  }
+  if (!url || !key) return null;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    return { url: u, key };
+  } catch (e) { return null; }
+}
+
+let pushTimer = null;
+function startPusher() {
+  const cfg = loadPushConfig();
+  if (!cfg) return;
+  const u = cfg.url;
+  const mod = u.protocol === 'https:' ? https : http;
+  let lastHash = '';
+  let lastOkAt = 0;
+  let lastLogAt = 0;
+  let busy = false;
+  const logThrottled = (msg) => {
+    if (Date.now() - lastLogAt < 60000) return;
+    lastLogAt = Date.now();
+    console.error(msg);
+  };
+  const send = (snap) => new Promise((resolve) => {
+    let json;
+    try { json = JSON.stringify(snap); } catch (e) { resolve(); return; }
+    const hash = crypto.createHash('sha1').update(json).digest('hex');
+    const now = Date.now();
+    // 内容没变时每 20 秒补一次心跳，证明本机仍在线
+    if (hash === lastHash && now - lastOkAt < 20000) { resolve(); return; }
+    let body;
+    try { body = zlib.gzipSync(Buffer.from(json)); } catch (e) { resolve(); return; }
+    let done = false;
+    const finish = () => { if (done) return; done = true; resolve(); };
+    let req;
+    try {
+      req = mod.request({
+        hostname: u.hostname,
+        port: u.port || (u.protocol === 'https:' ? 443 : 80),
+        path: u.pathname + u.search,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Encoding': 'gzip',
+          'Content-Length': body.length,
+          'X-Monitor-Key': cfg.key,
+        },
+        // 服务器使用自签证书（与 QuizBook 相同）；本机只向配置好的固定地址推送。
+        rejectUnauthorized: false,
+        timeout: 10000,
+      }, (res) => {
+        res.resume();
+        res.on('end', () => {
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            lastHash = hash;
+            lastOkAt = Date.now();
+            if (lastLogAt) console.log('[push] 云端同步已恢复');
+            lastLogAt = 0;
+          } else {
+            logThrottled('[push] 云端返回 HTTP ' + res.statusCode);
+          }
+          finish();
+        });
+        res.on('error', () => finish());
+      });
+    } catch (e) {
+      logThrottled('[push] 云端同步失败：' + (e && e.message || e));
+      resolve();
+      return;
+    }
+    req.on('timeout', () => { try { req.destroy(new Error('timeout')); } catch (e) {} });
+    req.on('error', (e) => { logThrottled('[push] 云端同步失败：' + (e && e.message || e)); finish(); });
+    req.end(body);
+  });
+  const tick = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const data = readTasks();
+      const now = Date.now();
+      const snapshot = {
+        ok: true,
+        serverTime: now,
+        sentAt: now,
+        sourceName: os.hostname(),
+        tasks: data.tasks,
+        errors: data.errors,
+        activeCount: data.tasks.filter((t) => ACTIVE.has(t.status)).length,
+        totalCount: data.tasks.length,
+        staleCount: data.tasks.filter((t) => ACTIVE.has(t.status) && now - (t.updatedAt || 0) > 45000).length,
+      };
+      await send(snapshot);
+    } catch (e) {
+      logThrottled('[push] 生成快照失败：' + (e && e.message || e));
+    } finally {
+      busy = false;
+    }
+  };
+  pushTimer = setInterval(tick, 2000);
+  if (pushTimer.unref) pushTimer.unref();
+  tick();
+  console.log('[push] 已启用云端同步：' + u.origin + u.pathname);
+}
+
 function startServer(port) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
@@ -1017,6 +1140,7 @@ async function main() {
   writeHeartbeat();
   heartbeatTimer = setInterval(() => writeHeartbeat(), HEARTBEAT_INTERVAL_MS);
   if (heartbeatTimer.unref) heartbeatTimer.unref();
+  try { startPusher(); } catch (e) { console.error('[push] 启动失败（忽略）：' + (e && e.message || e)); }
 
   shutdownHandler = (reason) => {
     if (shuttingDown) return;

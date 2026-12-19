@@ -8,3 +8,8 @@ heartbeat.json
 *.log
 *.png
 *.tmp
+push.json
+.local/
+android/.build/
+runs/
+!android/res/mipmap-*/ic_launcher.png

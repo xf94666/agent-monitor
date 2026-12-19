@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1118" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<title>Agent 实时进度</title>
+<style>
+  :root {
+    --bg: #f4f6fa; --card: #ffffff; --line: #e4e9f0; --text: #0f172a; --muted: #64748b;
+    --primary: #2563eb; --primary-ink: #ffffff; --soft: #eef4ff;
+    --run: #2563eb; --run-bg: #e3edff; --done: #15803d; --done-bg: #dff5e7;
+    --wait: #b45309; --wait-bg: #fdf1d8; --err: #b91c1c; --err-bg: #fde4e4;
+    --plan: #475569; --plan-bg: #e9eef4; --bar: #e2e8f0;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 6px 18px rgba(15, 23, 42, .05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1118; --card: #131e2a; --line: #223040; --text: #e6eef7; --muted: #8aa0b5;
+      --primary: #4f8cff; --primary-ink: #08111c; --soft: #17283c;
+      --run: #7fb2ff; --run-bg: #172d4a; --done: #6fd38f; --done-bg: #153524;
+      --wait: #f3b75a; --wait-bg: #3a2a12; --err: #ff8b8b; --err-bg: #3d1a1c;
+      --plan: #a6b6c8; --plan-bg: #1c2a38; --bar: #1e2c3b;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 18px rgba(0, 0, 0, .25);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    min-height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  button, input { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+
+  /* 登录页 */
+  .login-wrap { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px 20px; }
+  .login-card {
+    width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 20px; padding: 28px 22px 20px; box-shadow: var(--shadow);
+  }
+  .brand {
+    width: 52px; height: 52px; border-radius: 15px; margin: 0 auto 14px;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(140deg, #3b82f6, #1d4ed8); color: #fff; font-weight: 800; font-size: 24px;
+    box-shadow: 0 8px 20px rgba(37, 99, 235, .28);
+  }
+  .login-card h1 { margin: 0; text-align: center; font-size: 21px; font-weight: 700; letter-spacing: .3px; }
+  .login-card .sub { margin: 6px 0 22px; text-align: center; color: var(--muted); font-size: 13px; }
+  .field { display: block; margin-bottom: 14px; }
+  .field span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 12.5px; }
+  .field input {
+    width: 100%; height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--bg); outline: none; font-size: 16px; -webkit-appearance: none; appearance: none;
+  }
+  .field input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, .14); }
+  .err { margin: 2px 0 12px; padding: 9px 12px; border-radius: 10px; background: var(--err-bg); color: var(--err); font-size: 13px; }
+  .primary-btn {
+    width: 100%; height: 46px; border: 0; border-radius: 12px; background: var(--primary); color: var(--primary-ink);
+    font-weight: 600; font-size: 16px; cursor: pointer;
+  }
+  .primary-btn:disabled { opacity: .6; }
+  .login-card .foot { margin: 16px 0 0; text-align: center; color: var(--muted); font-size: 12px; }
+
+  /* 应用页 */
+  .top {
+    position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px 10px; background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: saturate(160%) blur(12px); -webkit-backdrop-filter: saturate(160%) blur(12px);
+    border-bottom: 1px solid var(--line);
+  }
+  .top .t1 { font-size: 17px; font-weight: 700; letter-spacing: .2px; }
+  .top .t2 { display: flex; align-items: center; gap: 6px; margin-top: 2px; color: var(--muted); font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, .16); }
+  .dot.off { background: #ef4444; }
+  .ghost-btn {
+    height: 32px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--card);
+    color: var(--muted); font-size: 13px; cursor: pointer;
+  }
+  .banner { margin: 10px 14px 0; padding: 9px 12px; border-radius: 10px; background: var(--wait-bg); color: var(--wait); font-size: 13px; text-align: center; }
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px 14px 4px; }
+  .chip { background: var(--card); border: 1px solid var(--line); border-radius: 13px; padding: 10px 8px; text-align: center; }
+  .chip b { display: block; font-size: 20px; line-height: 1.2; font-weight: 700; }
+  .chip span { color: var(--muted); font-size: 12px; }
+  .chip.run b { color: var(--run); }
+  .chip.stale b { color: var(--wait); }
+
+  #list { padding: 10px 14px 6px; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 13px 14px 12px; box-shadow: var(--shadow); }
+  .card.active { border-color: color-mix(in srgb, var(--run) 38%, var(--line)); }
+  .card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+  .pill { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .st-run { color: var(--run); background: var(--run-bg); }
+  .st-done { color: var(--done); background: var(--done-bg); }
+  .st-wait { color: var(--wait); background: var(--wait-bg); }
+  .st-err { color: var(--err); background: var(--err-bg); }
+  .st-plan { color: var(--plan); background: var(--plan-bg); }
+  .proj { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  .upd { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .card h3 { margin: 0 0 4px; font-size: 15.5px; font-weight: 650; line-height: 1.4; word-break: break-word; }
+  .sum { margin: 0 0 9px; color: var(--muted); font-size: 12.5px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .bar { height: 6px; border-radius: 999px; background: var(--bar); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #3b82f6, #22c55e); transition: width .4s ease; }
+  .bar.is-done i { background: #22c55e; }
+  .bar.is-err i { background: #ef4444; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 7px; color: var(--muted); font-size: 12px; }
+  .meta b { color: var(--text); font-weight: 600; }
+  .doing-box { margin-top: 9px; padding: 8px 10px; border-radius: 11px; background: var(--soft); display: flex; flex-direction: column; gap: 5px; }
+  .doing-line { display: flex; gap: 7px; align-items: baseline; font-size: 13px; line-height: 1.45; }
+  .agent { flex: none; padding: 1px 7px; border-radius: 6px; background: var(--card); border: 1px solid var(--line); color: var(--run); font-size: 11.5px; font-weight: 600; }
+  .doing-line .note { display: block; color: var(--muted); font-size: 12px; }
+  .blocked-box { margin-top: 8px; padding: 8px 10px; border-radius: 11px; background: var(--err-bg); color: var(--err); font-size: 12.5px; }
+  .toggle {
+    margin-top: 10px; width: 100%; height: 34px; border-radius: 10px; border: 1px dashed var(--line);
+    background: transparent; color: var(--muted); font-size: 13px; cursor: pointer;
+  }
+  .detail { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 9px; display: flex; flex-direction: column; gap: 6px; }
+  .step { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.45; }
+  .step .ico { flex: none; width: 16px; text-align: center; font-weight: 700; }
+  .step.done .ico { color: var(--done); } .step.doing .ico { color: var(--run); }
+  .step.blocked .ico { color: var(--err); } .step.pending .ico { color: var(--muted); }
+  .step .txt { flex: 1; min-width: 0; word-break: break-word; }
+  .step.pending .txt { color: var(--muted); }
+  .step .sub { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+  .step .who { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .history { margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+  .empty { margin: 36px 0; text-align: center; color: var(--muted); font-size: 14px; }
+  .who-foot { padding: 10px 16px 22px; text-align: center; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div id="loginView" class="login-wrap">
+  <form id="loginForm" class="login-card" autocomplete="on">
+    <div class="brand">A</div>
+    <h1>Agent 实时进度</h1>
+    <p class="sub">使用统一账号登录</p>
+    <label class="field"><span>账号</span><input id="nameInput" name="username" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="统一账号用户名" required></label>
+    <label class="field"><span>密码</span><input id="pwInput" name="password" type="password" autocomplete="current-password" placeholder="账号密码" required></label>
+    <div id="loginErr" class="err" hidden></div>
+    <button id="loginBtn" class="primary-btn" type="submit">登录</button>
+    <p class="foot">账号与密码由统一账号中心管理</p>
+  </form>
+</div>
+
+<div id="appView" hidden>
+  <header class="top">
+    <div>
+      <div class="t1">Agent 实时进度</div>
+      <div class="t2"><span id="syncDot" class="dot"></span><span id="syncText">连接中…</span></div>
+    </div>
+    <button id="logoutBtn" class="ghost-btn" type="button">退出</button>
+  </header>
+  <div id="netBanner" class="banner" hidden>网络断开，正在自动重连…</div>
+  <section class="summary" id="summary"></section>
+  <main id="list"></main>
+  <footer class="who-foot" id="who"></footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var TOK = 'agent_monitor_token_v1';
+  var USR = 'agent_monitor_user_v1';
+  var STATUS = {
+    planning: ['规划中', 'st-plan'], running: ['进行中', 'st-run'], waiting: ['等待中', 'st-wait'],
+    completing: ['收尾中', 'st-run'], completed: ['已完成', 'st-done'], error: ['异常', 'st-err']
+  };
+  var ACTIVE = { planning: 1, running: 1, waiting: 1, completing: 1 };
+  var $ = function (id) { return document.getElementById(id); };
+  var token = '';
+  var user = null;
+  var data = null;
+  var lastSig = '';
+  var expanded = {};
+  var failCount = 0;
+  var pollTimer = null;
+  var tickTimer = null;
+
+  try { token = localStorage.getItem(TOK) || ''; } catch (e) {}
+  try { user = JSON.parse(localStorage.getItem(USR) || 'null'); } catch (e) { user = null; }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function rel(ms, now) {
+    if (!ms) return '';
+    var d = Math.max(0, now - ms);
+    if (d < 10000) return '刚刚';
+    if (d < 60000) return Math.floor(d / 1000) + ' 秒前';
+    if (d < 3600000) return Math.floor(d / 60000) + ' 分钟前';
+    if (d < 86400000) return Math.floor(d / 3600000) + ' 小时前';
+    var t = new Date(ms);
+    return (t.getMonth() + 1) + '/' + t.getDate() + ' ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+  }
+  function fmtMin(m) {
+    if (m == null || !isFinite(m)) return '';
+    m = Math.max(0, Math.round(Number(m)));
+    if (m < 1) return '不到 1 分钟';
+    if (m < 60) return m + ' 分钟';
+    return Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分';
+  }
+  function leafSteps(t) {
+    var steps = Array.isArray(t.steps) ? t.steps : [];
+    var parentIds = {};
+    steps.forEach(function (s) { if (s && s.parent) parentIds[s.parent] = 1; });
+    return steps.filter(function (s) { return s && !parentIds[s.id]; });
+  }
+
+  function showLogin(msg) {
+    $('appView').hidden = true;
+    $('loginView').hidden = false;
+    document.querySelector('.login-wrap').style.display = 'flex';
+    $('loginErr').hidden = !msg;
+    $('loginErr').textContent = msg || '';
+    stopPoll();
+  }
+  function showApp() {
+    $('loginView').hidden = true;
+    $('appView').hidden = false;
+    startPoll();
+  }
+  function clearAuth() {
+    token = ''; user = null; data = null; lastSig = '';
+    try { localStorage.removeItem(TOK); localStorage.removeItem(USR); } catch (e) {}
+  }
+  function saveAuth(t, u) {
+    token = t; user = u;
+    try { localStorage.setItem(TOK, t); localStorage.setItem(USR, JSON.stringify(u)); } catch (e) {}
+  }
+
+  function setSync(kind, text) {
+    var dot = $('syncDot');
+    dot.className = 'dot' + (kind ? ' ' + kind : '');
+    $('syncText').textContent = text;
+  }
+
+  function renderCard(t, now) {
+    var st = STATUS[t.status] || [t.status || '未知', 'st-plan'];
+    var leaves = leafSteps(t);
+    var total = leaves.length;
+    var done = leaves.filter(function (s) { return s.status === 'done'; }).length;
+    var doing = leaves.filter(function (s) { return s.status === 'doing'; });
+    var blocked = leaves.filter(function (s) { return s.status === 'blocked'; });
+    var pct = total ? Math.round(done / total * 100) : Math.max(0, Math.min(100, Number(t.percent) || 0));
+    var active = !!ACTIVE[t.status];
+    var stale = active && t.updatedAt && now - t.updatedAt > 45000;
+    var open = !!expanded[t.id];
+    var html = '<article class="card' + (active ? ' active' : '') + '" data-id="' + esc(t.id) + '">';
+    html += '<div class="card-top"><span class="pill ' + st[1] + '">' + esc(st[0]) + (stale ? ' · 可能停滞' : '') + '</span>';
+    html += '<span class="proj">' + esc(t.project || t.conversation || '') + '</span>';
+    html += '<span class="upd">' + esc(t.updatedAt ? rel(t.updatedAt, now) + '更新' : '') + '</span></div>';
+    html += '<h3>' + esc(t.title || '（无标题）') + '</h3>';
+    if (t.summary) html += '<p class="sum">' + esc(t.summary) + '</p>';
+    html += '<div class="bar' + (t.status === 'completed' ? ' is-done' : t.status === 'error' ? ' is-err' : '') + '"><i style="width:' + pct + '%"></i></div>';
+    html += '<div class="meta">';
+    if (total) html += '<span>步骤 <b>' + done + '/' + total + '</b></span>';
+    if (t.activeMs) html += '<span>已用 <b>' + esc(fmtMin(t.activeMs / 60000)) + '</b></span>';
+    if (active && t.remainingMin != null) html += '<span title="' + esc(t.estimateConfidenceNote || '') + '">预计还剩 <b>' + esc(fmtMin(t.remainingMin)) + '</b></span>';
+    if (t.agent) html += '<span>代理 <b>' + esc(t.agent) + '</b></span>';
+    html += '</div>';
+    if (doing.length) {
+      html += '<div class="doing-box">';
+      doing.forEach(function (s) {
+        html += '<div class="doing-line"><span class="agent">' + esc(s.agent || '代理') + '</span><span>' + esc(s.title || '') +
+          (s.note ? '<span class="note">' + esc(s.note) + '</span>' : '') + '</span></div>';
+      });
+      html += '</div>';
+    }
+    if (blocked.length) {
+      html += '<div class="blocked-box">阻塞：' + blocked.map(function (s) { return esc((s.agent ? s.agent + ' · ' : '') + (s.title || '') + (s.note ? '（' + s.note + '）' : '')); }).join('；') + '</div>';
+    }
+    if (total) html += '<button class="toggle" type="button" data-toggle="' + esc(t.id) + '">' + (open ? '收起步骤 ▴' : '查看步骤 ▾') + '</button>';
+    if (open) {
+      html += '<div class="detail">';
+      var order = { doing: 0, blocked: 1, pending: 2, done: 3 };
+      var sorted = leaves.slice().sort(function (a, b) { return (order[a.status] == null ? 9 : order[a.status]) - (order[b.status] == null ? 9 : order[b.status]); });
+      var ico = { done: '✓', doing: '●', blocked: '!', pending: '○' };
+      sorted.forEach(function (s) {
+        var cls = ['done', 'doing', 'blocked', 'pending'].indexOf(s.status) >= 0 ? s.status : 'pending';
+        html += '<div class="step ' + cls + '"><span class="ico">' + (ico[cls] || '○') + '</span><span class="txt">' + esc(s.title || '') +
+          (s.result ? '<span class="sub">' + esc(s.result) + '</span>' : (s.note ? '<span class="sub">' + esc(s.note) + '</span>' : '')) +
+          '</span><span class="who">' + esc(s.agent || '') + '</span></div>';
+      });
+      if (Array.isArray(t.history) && t.history.length) {
+        html += '<div class="history">';
+        t.history.slice(-4).forEach(function (h) {
+          html += '<div>' + esc(h && h.text ? h.text : '') + (h && h.time ? ' · ' + esc(h.time) : '') + '</div>';
+        });
+        html += '</div>';
+      }
+      html += '</div>';
+    }
+    html += '</article>';
+    return html;
+  }
+
+  function renderAll(j) {
+    var now = j.serverTime || Date.now();
+    var s = j.state;
+    var tasks = s && Array.isArray(s.tasks) ? s.tasks : [];
+    var active = s && typeof s.activeCount === 'number' ? s.activeCount : tasks.filter(function (t) { return ACTIVE[t.status]; }).length;
+    var stale = s && typeof s.staleCount === 'number' ? s.staleCount : tasks.filter(function (t) { return ACTIVE[t.status] && now - (t.updatedAt || 0) > 45000; }).length;
+    var sum = '<div class="chip run"><b>' + active + '</b><span>进行中</span></div>' +
+      '<div class="chip"><b>' + tasks.length + '</b><span>全部任务</span></div>' +
+      '<div class="chip' + (stale ? ' stale' : '') + '"><b>' + stale + '</b><span>可能停滞</span></div>';
+    $('summary').innerHTML = sum;
+    if (!tasks.length) {
+      $('list').innerHTML = '<div class="empty">' + (s ? '还没有任务' : '本机还没有向云端同步数据') + '</div>';
+    } else {
+      $('list').innerHTML = tasks.map(function (t) { return renderCard(t, now); }).join('');
+    }
+    var u = j.user || user || {};
+    $('who').textContent = (u.name ? '当前账号：' + u.name + ' · ' : '') + (j.syncedAt ? '数据同步于 ' + rel(j.syncedAt, now) : '');
+  }
+
+  function renderSummaryOnly(j) {
+    // 卡片内容未变时只刷新相对时间文字
+    var now = j.serverTime || Date.now();
+    document.querySelectorAll('.card').forEach(function (el) {
+      var id = el.getAttribute('data-id');
+      var t = data && data.state && data.state.tasks ? data.state.tasks.filter(function (x) { return x.id === id; })[0] : null;
+      var upd = el.querySelector('.upd');
+      if (t && upd && t.updatedAt) upd.textContent = rel(t.updatedAt, now) + '更新';
+    });
+    var u = j.user || user || {};
+    $('who').textContent = (u.name ? '当前账号：' + u.name + ' · ' : '') + (j.syncedAt ? '数据同步于 ' + rel(j.syncedAt, now) : '');
+  }
+
+  function tick() {
+    if (!data) return;
+    var now = Date.now();
+    if (failCount > 0) return;
+    var ago = data.syncedAt ? rel(data.syncedAt, now) : '';
+    setSync('ok', ago ? '已连接 · 数据同步于 ' + ago : '已连接');
+    renderSummaryOnly({ serverTime: now, syncedAt: data.syncedAt, user: data.user });
+  }
+
+  function refresh() {
+    if (!token) { showLogin(); return Promise.resolve(); }
+    return fetch('api/v1/state', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal: AbortSignal.timeout(10000) })
+      .then(function (r) {
+        if (r.status === 401) {
+          clearAuth();
+          showLogin('登录已失效，请重新登录');
+          return null;
+        }
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (j) {
+        if (!j) return;
+        if (!j.ok) throw new Error(j.error || '请求失败');
+        failCount = 0;
+        data = j;
+        if (j.user) { user = j.user; try { localStorage.setItem(USR, JSON.stringify(user)); } catch (e) {} }
+        if (user && user.mustChangePassword) {
+          $('netBanner').textContent = '当前账号需要先修改初始密码（请到统一账号中心修改）';
+          $('netBanner').hidden = false;
+        } else {
+          $('netBanner').hidden = true;
+        }
+        var sig = JSON.stringify({ tasks: j.state ? j.state.tasks : null });
+        if (sig !== lastSig) {
+          lastSig = sig;
+          renderAll(j);
+        }
+        tick();
+      })
+      .catch(function (e) {
+        failCount++;
+        setSync('off', '连接断开，正在重连…');
+        if (!(user && user.mustChangePassword)) $('netBanner').hidden = false;
+      });
+  }
+
+  function stopPoll() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+  }
+  function startPoll() {
+    stopPoll();
+    refresh();
+    pollTimer = setInterval(function () {
+      if (document.visibilityState === 'hidden') return;
+      refresh();
+    }, 2000);
+    tickTimer = setInterval(tick, 1000);
+  }
+
+  $('loginForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var name = $('nameInput').value.trim();
+    var pw = $('pwInput').value;
+    if (!name || !pw) return;
+    var btn = $('loginBtn');
+    btn.disabled = true;
+    btn.textContent = '登录中…';
+    $('loginErr').hidden = true;
+    fetch('api/v1/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name, password: pw, deviceName: '手机网页' }),
+      signal: AbortSignal.timeout(15000)
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j }; }); })
+      .then(function (res) {
+        if (res.status === 200 && res.j && res.j.ok) {
+          saveAuth(res.j.token, res.j.user);
+          $('pwInput').value = '';
+          showApp();
+        } else {
+          $('loginErr').hidden = false;
+          $('loginErr').textContent = (res.j && res.j.error) || '登录失败，请稍后再试';
+        }
+      })
+      .catch(function () {
+        $('loginErr').hidden = false;
+        $('loginErr').textContent = '网络异常，请检查网络后重试';
+      })
+      .then(function () {
+        btn.disabled = false;
+        btn.textContent = '登录';
+      });
+  });
+
+  $('logoutBtn').addEventListener('click', function () {
+    var t = token;
+    clearAuth();
+    showLogin();
+    if (t) {
+      fetch('api/v1/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: '{}' }).catch(function () {});
+    }
+  });
+
+  $('list').addEventListener('click', function (ev) {
+    var btn = ev.target.closest('[data-toggle]');
+    if (!btn) return;
+    var id = btn.getAttribute('data-toggle');
+    if (expanded[id]) delete expanded[id]; else expanded[id] = 1;
+    if (data) renderAll(data);
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && token) refresh();
+  });
+
+  if (token) { showApp(); } else { showLogin(); }
+})();
+</script>
+</body>
+</html>

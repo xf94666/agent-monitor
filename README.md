@@ -1,0 +1,75 @@
+# Agent 实时进度（agent-monitor）
+
+本机运行的「Agent 实时进度」监控看板 + 手机端在线版（统一账号登录 + Android WebView 套壳）。
+
+## 组成
+
+| 文件 | 作用 |
+| --- | --- |
+| `monitor.mjs` | 本机监控服务（默认 `http://127.0.0.1:18741`）：读取 `tasks/*.json` 等进度数据，提供桌面看板 `index.html`，并可选把状态快照推送到云端。 |
+| `index.html` | 桌面端看板页面。 |
+| `cloud.mjs` | 云端中转服务（默认 `127.0.0.1:18732`，由 Caddy 反代 `/monitor/*`）：接收本机推送的快照、校验统一账号 token 后返回状态、代理登录/登出/改密到 auth-center、托管 `mobile.html`。 |
+| `mobile.html` | 手机端页面：统一账号登录 → 任务卡片列表，2 秒自动刷新，token 失效自动回登录页。 |
+| `estimate.mjs` | 时间口径与进度估算逻辑。 |
+| `android/` | Android WebView 套壳工程（包名 `com.agentmonitor.app`，内置服务器证书，加载 `https://monitor.example.com/monitor/`）。 |
+| `tests/` | 自检测试。 |
+
+## 本机运行
+
+```powershell
+node monitor.mjs            # 启动本机看板，默认 18741 端口
+node cloud.mjs              # 本机试跑云端中转（需配 MONITOR_SYNC_KEY / MONITOR_AUTH_URL）
+```
+
+窗口启动/聚焦：`launch-monitor.vbs`、`focus-monitor.ps1`、`打开进度窗口.cmd`。
+
+### 开启云端推送
+
+在环境变量或仓库根目录 `push.json` 里配置（`push.json` 已被 `.gitignore` 忽略，不入库）：
+
+```json
+{ "url": "https://<服务器>/monitor/api/v1/ingest", "key": "<MONITOR_SYNC_KEY>" }
+```
+
+环境变量优先：`QB_MONITOR_PUSH_URL`、`QB_MONITOR_PUSH_KEY`。推送行为：快照内容变化即 gzip POST，另有 20 秒心跳。
+
+## 云端部署（阿里云 monitor.example.com）
+
+- 代码：`/opt/agent-monitor/{cloud.mjs,mobile.html,data}`（属主 `quizbook:quizbook`）
+- 服务：`agent-monitor-cloud.service`，`node /opt/agent-monitor/cloud.mjs`，监听 `127.0.0.1:18732`
+  - 环境变量：`MONITOR_CLOUD_DATA=/opt/agent-monitor/data`、`MONITOR_AUTH_URL=http://127.0.0.1:18731`、`MONITOR_SYNC_KEY=<同步密钥>`
+- 反代：Caddy 增加 `redir /monitor /monitor/ 308` 与 `handle_path /monitor/* { reverse_proxy 127.0.0.1:18732 }`
+- 统一账号：在 auth-center 的 `auth.db` 中注册应用 `agent-monitor`（admin/member 角色 + 成员）
+
+接口：
+
+| 方法与路径 | 说明 |
+| --- | --- |
+| `POST /api/v1/ingest` | 本机推送快照，请求头 `X-Monitor-Key`（或 Bearer）须等于 `MONITOR_SYNC_KEY`，支持 `Content-Encoding: gzip`。 |
+| `GET /api/v1/state` | 手机端拉取状态，`Authorization: Bearer <统一账号 token>`，经 auth-center `/api/v1/verify` 校验 `app=agent-monitor`。 |
+| `/api/v1/auth/{login,logout,me,change-password,change-name,status}` | 代理到 auth-center，登录自动带上 `app=agent-monitor`。 |
+| `GET /api/v1/health` | 健康检查（是否已有快照、任务数）。 |
+| `GET /` | 手机端页面 `mobile.html`。 |
+
+## Android 套壳
+
+```powershell
+$env:JAVA_HOME='<jdk>'; $env:ANDROID_HOME='<android-sdk>'
+pwsh -NoProfile -File android\build.ps1
+```
+
+产物 `android\dist\agent-monitor.apk`（包名 `com.agentmonitor.app`，约 29 KB），签名 keystore 与口令说明在 `.local\`（不入库）。服务器地址在 `android\server.txt`，内置证书 `android\server-cert.cer`，失败时展示 `android\assets\offline.html`。
+本地验收留档：`tmp\shots\`（`01-login-390x844.png`、`02-login-error-390x844.png`、`03-tasks-390x844.png`、`04-tasks-refresh-390x844.png`、`05-expired-390x844.png`）与 `tmp\mobile-shots-result.json`，对应脚本 `tmp\mobile-shots.mjs`（Chrome 无头 + CDP，390x844 手机视口）。
+
+## 测试
+
+```powershell
+node tests/cloud-sync-test.mjs        # 云端中转全部接口自检（本地假账号中心 + 真实 cloud.mjs 子进程）
+node tests/time-consistency-test.mjs  # 桌面看板时间口径自检
+node --check monitor.mjs; node --check cloud.mjs
+```
+
+## 约定
+
+- 运行数据不入库：`tasks/`、`tmp/`、`profile/`、`previews/`、`observations.json`、`heartbeat.json`、`push.json`、`.local/`、`*.log`、`*.png`。
+- 不存密码、不存用户：云端中转只做 token 校验与转发，账号数据都在 auth-center。
