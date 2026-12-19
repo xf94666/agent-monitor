@@ -63,11 +63,17 @@
   body[data-theme="light"] .tag.over { color: #935d00; border-color: #edbe78; background: #fff1d8; }
   body[data-theme="light"] .tag.over-big { color: #b42323; border-color: #e9a0a0; background: #fdecec; }
   .overrun-text { font-weight: 800; }
-  /* 超时统一红色：步骤条目（三列 + now-item 正在做条目均命中）/ over-big 更强（红底红边）*/
-  .item-timing.over, .status-col li .item-timing.over, .now-item .step-timing.over { color: #ff6b6b; font-weight: 800; }
-  .item-timing.over-big, .status-col li .item-timing.over-big, .now-item .step-timing.over-big { color: #ff5c5c; font-weight: 900; background: rgba(255,92,92,.16); border: 1px solid rgba(255,92,92,.55); border-radius: 6px; padding: 1px 6px; }
-  body[data-theme="light"] .item-timing.over, body[data-theme="light"] .status-col li .item-timing.over, body[data-theme="light"] .now-item .step-timing.over { color: #b42323; }
-  body[data-theme="light"] .item-timing.over-big, body[data-theme="light"] .status-col li .item-timing.over-big, body[data-theme="light"] .now-item .step-timing.over-big { color: #b42323; background: #fdecec; border-color: #e9a0a0; }
+  /* 超时文字：轻微=琥珀黄，严重=红色加粗；只命中三列步骤条目与 now-item 正在做条目 */
+  .item-timing.over, .status-col li .item-timing.over, .now-item .step-timing.over { color: #ffd08a; font-weight: 800; }
+  .item-timing.over-big, .status-col li .item-timing.over-big, .now-item .step-timing.over-big { color: #ff5c5c; font-weight: 900; }
+  body[data-theme="light"] .item-timing.over, body[data-theme="light"] .status-col li .item-timing.over, body[data-theme="light"] .now-item .step-timing.over { color: #a86400; }
+  body[data-theme="light"] .item-timing.over-big, body[data-theme="light"] .status-col li .item-timing.over-big, body[data-theme="light"] .now-item .step-timing.over-big { color: #b42323; }
+  /* 超时小卡片静态两级底色（对齐 previews/overrun-card-preview.html，无任何 animation/keyframes）：
+     仅作用于 .status-col li（doing/done 超时步骤卡片）与 .now-item；主任务卡片 .task-card 与 .now-box 大外框不受影响 */
+  .status-col li.step-over, .now-item.step-over { background: rgba(250,204,21,.10); border-color: rgba(240,179,90,.55); }
+  .status-col li.step-over.over-big, .now-item.step-over.over-big { background: rgba(255,92,92,.22); border-color: rgba(255,92,92,.75); }
+  body[data-theme="light"] .status-col li.step-over, body[data-theme="light"] .now-item.step-over { background: #fdf1df; border-color: #f1c98a; }
+  body[data-theme="light"] .status-col li.step-over.over-big, body[data-theme="light"] .now-item.step-over.over-big { background: #ffe5e5; border-color: #e07a7a; }
 
   /* 时间面板 + 总进度环（按步骤预估时间加权） */
   .time-panel { display: flex; gap: 16px; align-items: center; margin-top: 13px; }
@@ -113,7 +119,7 @@
   .now-label { flex: 0 0 auto; font-size: 12px; font-weight: 700; color: var(--accent2); padding: 3px 8px; border-radius: 6px; background: rgba(78,168,255,.14); white-space: nowrap; }
   .now-box.idle .now-label { color: var(--muted); background: transparent; padding-left: 0; }
   .now-list { flex: 1; min-width: 0; display: grid; gap: 6px; }
-  .now-item { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 15px; font-weight: 650; color: var(--text); line-height: 1.45; }
+  .now-item { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 15px; font-weight: 650; color: var(--text); line-height: 1.45; padding: 4px 8px; border-radius: 10px; border: 1px solid transparent; }
   .now-item .who { flex: 0 0 auto; font-size: 10.5px; font-weight: 500; padding: 0 6px; border-radius: 5px; background: #1a3247; color: #a9c8e2; border: 1px solid #2b4863; line-height: 1.6; }
   body[data-theme="light"] .now-item .who { background: #edf4fb; color: #3f6385; border-color: #d5e4f1; }
   .now-empty { color: var(--muted); font-size: 13.5px; }
@@ -348,6 +354,13 @@
     if (n == null) return '';
     const ratio = elapsed / (est * 60000);
     return (n >= 10 || ratio >= 2) ? 'over over-big' : 'over';
+  }
+  // 超时小卡片整卡底色 class：step-over（轻微=浅黄）/ step-over over-big（严重=浅红）
+  // 仅用于 .status-col li 超时步骤卡片与 .now-item 正在做条目，绝不给 .task-card / .now-box
+  function cardOverClass(elapsedMs, estMin) {
+    const cls = stepOverClass(elapsedMs, estMin);
+    if (!cls) return '';
+    return /over-big/.test(cls) ? 'step-over over-big' : 'step-over';
   }  function stepTimingText(startMs, estMin, elapsed, order, basis, conf) {
     const startLabel = Number(startMs) ? fmtClockHM(Number(startMs)) : '';
     const head = order === 'doing' ? `开始 ${startLabel}` : `${startLabel} 开始`;
@@ -397,6 +410,15 @@
       const overCls = stepOverClass(elapsed, estMin);
       el.classList.toggle('over', overCls.length > 0);
       el.classList.toggle('over-big', /over-big/.test(overCls));
+    });
+    // 超时小卡片整卡底色：now-item 与三列正在做条目（初始渲染同样带 step-over class，tick 同步）
+    document.querySelectorAll('[data-over-card][data-elapsed-start]').forEach((el) => {
+      const start = Number(el.dataset.elapsedStart);
+      const estMin = Number(el.dataset.estMin || 0);
+      if (!Number.isFinite(start) || !start) return;
+      const cls = cardOverClass(Math.max(0, now - start), estMin);
+      el.classList.toggle('step-over', cls.includes('step-over'));
+      el.classList.toggle('over-big', cls.includes('over-big'));
     });    // 旧的等待/已进行条目（保留兼容）
     document.querySelectorAll('.elapsed[data-elapsed-start]').forEach((el) => {
       const start = Number(el.dataset.elapsedStart);
@@ -551,11 +573,15 @@
     if (Number(it.duplicateCount) > 1) tags.push(`<span class="conf-tag warn" title="同一代理同时有 ${it.duplicateCount} 条进行中，仅显示最近开始的一条">数据异常</span>`);
     const kind = opts.kind || (it.blocked ? 'blocked' : '');
     let timing = '';
+    let liCls = '';
+    let liAttrs = '';
     if (kind === 'doing') {
       const startMs = Number(it.startedAtMs) || 0;
       const est = Number(it.estimateMin) || 0;
       const basis = it.estimateBasis || 'none';
       const conf = it.estimateConfidence || 'none';
+      liCls = cardOverClass(Math.max(0, Date.now() - startMs), est);
+      liAttrs = ` data-over-card data-elapsed-start="${startMs}" data-est-min="${est}"`;
       timing = `<span class="item-timing step-timing ${stepOverClass(Date.now() - startMs, est)}" data-order="doing" data-elapsed-start="${startMs}" data-est-min="${est}" data-basis="${escapeHtml(basis)}" data-conf="${escapeHtml(conf)}">${stepTimingText(startMs, est, Math.max(0, Date.now() - startMs), 'doing', basis, conf)}</span>`;
     } else if (kind === 'blocked') {
       const startMs = Number(it.startedAtMs) || 0;
@@ -571,12 +597,14 @@
       const estTxt = est > 0 ? `预估 ${est} 分` : '暂无预估';
       const actTxt = hasActual ? `实际 ${it.actualMin} 分` : '实际未知';
       timing = `<span class="item-timing${ov ? ' ' + ov.cls : ''}">${estTxt} · ${actTxt}${overN != null ? ' · 超过 ' + overN + ' 分' : ''}</span>`;
+      // 三列“已完成”中的超时步骤卡片：同样整卡静态两级底色（轻微浅黄 / 严重浅红），静态值无需 tick
+      if (hasActual && est > 0) liCls = cardOverClass(Number(it.actualMin) * 60000, est);
     } else {
       const startMs = Number(it.startedAtMs) || 0;
       const startLabel = it.startedAt || (startMs ? fmtClockHM(startMs) : '');
       timing = startLabel ? `<span class="item-timing">开始 ${escapeHtml(startLabel)}</span>` : '';
     }
-    return `<li>${tags.join('')}<span class="item-text">${escapeHtml(it.text)}</span>${timing}</li>`;
+    return `<li class="${liCls}"${liAttrs}>${tags.join('')}<span class="item-text">${escapeHtml(it.text)}</span>${timing}</li>`;
   }
 
   // 已完成任务紧凑行：一任务一行，语义与已完成全卡一致（预估/补估/暂无预估 + 实际用时/未知 + 低置信 tag）。
@@ -707,8 +735,9 @@
             const est = Number(it.estimateMin) || 0;
             const basis = it.estimateBasis || 'none';
             const conf = it.estimateConfidence || 'none';
-            const timing = `<span class="item-timing step-timing ${stepOverClass(Date.now() - startMs, est)}" data-order="now" data-elapsed-start="${startMs}" data-est-min="${est}" data-basis="${escapeHtml(basis)}" data-conf="${escapeHtml(conf)}">${stepTimingText(startMs, est, Math.max(0, Date.now() - startMs), 'now', basis, conf)}</span>`;
-            return `<div class="now-item"><span class="who">${escapeHtml(it.agent)}</span><span>${escapeHtml(it.text)}</span>${it.isNew ? '<span class="flag new">新</span>' : ''}${timing}</div>`;
+            const elapsedNow = Math.max(0, Date.now() - startMs);
+            const timing = `<span class="item-timing step-timing ${stepOverClass(elapsedNow, est)}" data-order="now" data-elapsed-start="${startMs}" data-est-min="${est}" data-basis="${escapeHtml(basis)}" data-conf="${escapeHtml(conf)}">${stepTimingText(startMs, est, elapsedNow, 'now', basis, conf)}</span>`;
+            return `<div class="now-item ${cardOverClass(elapsedNow, est)}" data-over-card data-elapsed-start="${startMs}" data-est-min="${est}"><span class="who">${escapeHtml(it.agent)}</span><span>${escapeHtml(it.text)}</span>${it.isNew ? '<span class="flag new">新</span>' : ''}${timing}</div>`;
           }).join('')
         : '<div class="now-empty">现在没有在做的任务</div>'}</div>
     </div>`;
@@ -956,7 +985,7 @@
   });
 
   // 供自动化测试直接校验“剩 X 分 / 超过 N 分”统一 helper 与总进度加权算法。
-  window.__qbRemain = { overMinutes, remainOrOverLabel, stepTimingText, stepOverClass, progressStats, ringSegments, ringBg, fmtEstMin };
+  window.__qbRemain = { overMinutes, remainOrOverLabel, stepTimingText, stepOverClass, cardOverClass, progressStats, ringSegments, ringBg, fmtEstMin };
 
   refresh();
   scheduleNext(NORMAL_POLL_MS);

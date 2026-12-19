@@ -2,6 +2,7 @@
 tmp/
 profile/
 tasks/
+previews/
 observations.json
 heartbeat.json
 *.log
