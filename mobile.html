@@ -3,8 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b1118" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f6fa">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -12,22 +11,13 @@
 <title>Agent 实时进度</title>
 <style>
   :root {
+    color-scheme: light;
     --bg: #f4f6fa; --card: #ffffff; --line: #e4e9f0; --text: #0f172a; --muted: #64748b;
     --primary: #2563eb; --primary-ink: #ffffff; --soft: #eef4ff;
     --run: #2563eb; --run-bg: #e3edff; --done: #15803d; --done-bg: #dff5e7;
     --wait: #b45309; --wait-bg: #fdf1d8; --err: #b91c1c; --err-bg: #fde4e4;
     --plan: #475569; --plan-bg: #e9eef4; --bar: #e2e8f0;
     --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 6px 18px rgba(15, 23, 42, .05);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0b1118; --card: #131e2a; --line: #223040; --text: #e6eef7; --muted: #8aa0b5;
-      --primary: #4f8cff; --primary-ink: #08111c; --soft: #17283c;
-      --run: #7fb2ff; --run-bg: #172d4a; --done: #6fd38f; --done-bg: #153524;
-      --wait: #f3b75a; --wait-bg: #3a2a12; --err: #ff8b8b; --err-bg: #3d1a1c;
-      --plan: #a6b6c8; --plan-bg: #1c2a38; --bar: #1e2c3b;
-      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 18px rgba(0, 0, 0, .25);
-    }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
@@ -66,6 +56,8 @@
     font-weight: 600; font-size: 16px; cursor: pointer;
   }
   .primary-btn:disabled { opacity: .6; }
+  .or-divider { display: flex; align-items: center; gap: 10px; margin: 16px 0 14px; color: var(--muted); font-size: 12.5px; }
+  .or-divider::before, .or-divider::after { content: ''; flex: 1; min-width: 0; height: 1px; background: var(--line); }
   .login-card .foot { margin: 16px 0 0; text-align: center; color: var(--muted); font-size: 12px; }
 
   /* 应用页 */
@@ -141,7 +133,9 @@
   <form id="loginForm" class="login-card" autocomplete="on">
     <div class="brand">A</div>
     <h1>Agent 实时进度</h1>
-    <p class="sub">使用统一账号登录</p>
+    <p class="sub">请登录后查看任务实时进度</p>
+    <button id="unifiedLoginBtn" class="primary-btn" type="button">通过统一账号登录</button>
+    <div class="or-divider">或使用账号密码登录</div>
     <label class="field"><span>账号</span><input id="nameInput" name="username" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="统一账号用户名" required></label>
     <label class="field"><span>密码</span><input id="pwInput" name="password" type="password" autocomplete="current-password" placeholder="账号密码" required></label>
     <div id="loginErr" class="err" hidden></div>
@@ -236,6 +230,211 @@
   function saveAuth(t, u) {
     token = t; user = u;
     try { localStorage.setItem(TOK, t); localStorage.setItem(USR, JSON.stringify(u)); } catch (e) {}
+  }
+
+  // ── 统一账号登录（PKCE / OAuth 2.0）────────────────────────
+  var OAUTH_PENDING_KEY = 'agent_monitor_oauth_pending';
+  var OAUTH_CLIENT_ID = 'agent-monitor';
+
+  function oauthRandomBytes(n) {
+    var out = new Uint8Array(n);
+    try {
+      if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(out);
+      else for (var i = 0; i < n; i++) out[i] = Math.floor(Math.random() * 256);
+    } catch (e) {
+      for (var j = 0; j < n; j++) out[j] = Math.floor(Math.random() * 256);
+    }
+    return out;
+  }
+
+  function base64urlBytes(bytes) {
+    var arr = bytes instanceof Uint8Array ? Array.prototype.slice.call(bytes) : bytes;
+    var b64 = btoa(String.fromCharCode.apply(null, arr));
+    return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  // 纯 JS SHA-256：WebView 非安全上下文可能无 crypto.subtle，作为兜底
+  var SHA_K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+  ];
+
+  function shaRotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+
+  function shaUtf8Bytes(str) {
+    var s = String(str == null ? '' : str);
+    if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(s);
+    var raw = unescape(encodeURIComponent(s));
+    var out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+
+  function sha256Hex(text) {
+    var bytes = shaUtf8Bytes(text);
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var len = bytes.length;
+    var total = ((len + 9 + 63) >> 6) << 6;
+    var buf = new Uint8Array(total);
+    buf.set(bytes);
+    buf[len] = 0x80;
+    var view = new DataView(buf.buffer);
+    view.setUint32(total - 8, Math.floor(len / 536870912));
+    view.setUint32(total - 4, (len * 8) >>> 0);
+    var w = new Uint32Array(64);
+    for (var off = 0; off < total; off += 64) {
+      for (var k = 0; k < 16; k++) w[k] = view.getUint32(off + k * 4);
+      for (var k2 = 16; k2 < 64; k2++) {
+        var a = w[k2 - 15], b = w[k2 - 2];
+        var s0 = shaRotr(a, 7) ^ shaRotr(a, 18) ^ (a >>> 3);
+        var s1 = shaRotr(b, 17) ^ shaRotr(b, 19) ^ (b >>> 10);
+        w[k2] = (w[k2 - 16] + s0 + w[k2 - 7] + s1) >>> 0;
+      }
+      var ha = H[0], hb = H[1], hc = H[2], hd = H[3], he = H[4], hf = H[5], hg = H[6], hh = H[7];
+      for (var k3 = 0; k3 < 64; k3++) {
+        var S1 = shaRotr(he, 6) ^ shaRotr(he, 11) ^ shaRotr(he, 25);
+        var ch = (he & hf) ^ (~he & hg);
+        var t1 = (hh + S1 + ch + SHA_K[k3] + w[k3]) >>> 0;
+        var S0 = shaRotr(ha, 2) ^ shaRotr(ha, 13) ^ shaRotr(ha, 22);
+        var maj = (ha & hb) ^ (ha & hc) ^ (hb & hc);
+        var t2 = (S0 + maj) >>> 0;
+        hh = hg; hg = hf; hf = he; he = (hd + t1) >>> 0;
+        hd = hc; hc = hb; hb = ha; ha = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + ha) >>> 0; H[1] = (H[1] + hb) >>> 0; H[2] = (H[2] + hc) >>> 0; H[3] = (H[3] + hd) >>> 0;
+      H[4] = (H[4] + he) >>> 0; H[5] = (H[5] + hf) >>> 0; H[6] = (H[6] + hg) >>> 0; H[7] = (H[7] + hh) >>> 0;
+    }
+    var out = '';
+    for (var h = 0; h < 8; h++) out += ('00000000' + H[h].toString(16)).slice(-8);
+    return out;
+  }
+
+  function hexToBytes(hex) {
+    var out = new Uint8Array(hex.length / 2);
+    for (var i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    return out;
+  }
+
+  // 优先 crypto.subtle，不可用或失败时回退纯 JS SHA-256
+  function sha256Bytes(verifier) {
+    try {
+      if (typeof crypto !== 'undefined' && crypto.subtle && crypto.subtle.digest) {
+        var buf = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(verifier) : shaUtf8Bytes(verifier);
+        return crypto.subtle.digest('SHA-256', buf).then(function (ab) { return new Uint8Array(ab); });
+      }
+    } catch (e) {}
+    return Promise.resolve(hexToBytes(sha256Hex(verifier)));
+  }
+
+  function computeAuthBase() {
+    if (typeof window.__AM_AUTH_BASE__ === 'string' && window.__AM_AUTH_BASE__) return window.__AM_AUTH_BASE__;
+    return location.origin + '/auth/';
+  }
+
+  function readOauthPending() {
+    var p = null;
+    try { p = JSON.parse(sessionStorage.getItem(OAUTH_PENDING_KEY) || 'null'); } catch (e) {}
+    if (!p) { try { p = JSON.parse(localStorage.getItem(OAUTH_PENDING_KEY) || 'null'); } catch (e) {} }
+    return p;
+  }
+
+  function clearOauthPending() {
+    try { sessionStorage.removeItem(OAUTH_PENDING_KEY); } catch (e) {}
+    try { localStorage.removeItem(OAUTH_PENDING_KEY); } catch (e) {}
+  }
+
+  function parseCallbackUrl() {
+    var sp = new URLSearchParams(location.search);
+    var hp = new URLSearchParams((location.hash || '').replace(/^#/, ''));
+    return {
+      code: sp.get('code') || hp.get('code'),
+      state: sp.get('state') || hp.get('state'),
+      error: sp.get('error') || hp.get('error')
+    };
+  }
+
+  function startUnifiedLogin() {
+    var btn = $('unifiedLoginBtn');
+    var authBase = '';
+    try { authBase = computeAuthBase(); } catch (e) { authBase = ''; }
+    var redirectUri = new URL('./', location.href).href;
+    var verifier = base64urlBytes(oauthRandomBytes(32));
+    var state = base64urlBytes(oauthRandomBytes(16));
+    if (btn) btn.disabled = true;
+    sha256Bytes(verifier).then(function (digest) {
+      var challenge = base64urlBytes(digest);
+      var qs = new URLSearchParams({
+        client_id: OAUTH_CLIENT_ID,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        state: state,
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        scope: 'profile',
+        server: authBase
+      }).toString();
+      var pending = { state: state, verifier: verifier, redirectUri: redirectUri, authBase: authBase, ts: Date.now() };
+      try { sessionStorage.setItem(OAUTH_PENDING_KEY, JSON.stringify(pending)); } catch (e) {}
+      try { localStorage.setItem(OAUTH_PENDING_KEY, JSON.stringify(pending)); } catch (e) {}
+      location.href = authBase + 'authorize?' + qs;
+    }).catch(function () {
+      if (btn) btn.disabled = false;
+      showLogin('统一登录发起失败，请重试');
+    });
+  }
+
+  function handleUnifiedCallback() {
+    var q = parseCallbackUrl();
+    var pending = readOauthPending();
+    if (q.error) {
+      clearOauthPending();
+      showLogin('已取消授权');
+      return Promise.resolve();
+    }
+    if (!q.code) return Promise.resolve();
+    if (!pending) {
+      showLogin('没有待完成的统一登录');
+      return Promise.resolve();
+    }
+    if (q.state !== pending.state) {
+      clearOauthPending();
+      showLogin('登录状态校验失败，请重试');
+      return Promise.resolve();
+    }
+    var authBase = pending.authBase || computeAuthBase();
+    return fetch(authBase + 'api/v1/oauth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        grant_type: 'authorization_code',
+        client_id: OAUTH_CLIENT_ID,
+        code: q.code,
+        redirect_uri: pending.redirectUri,
+        code_verifier: pending.verifier
+      }),
+      signal: AbortSignal.timeout(15000)
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j }; });
+    }).then(function (res) {
+      if (res.status === 200 && res.j && res.j.ok) {
+        saveAuth(res.j.token, res.j.user);
+        clearOauthPending();
+        history.replaceState(null, '', location.pathname + (location.hash || ''));
+        showApp();
+      } else {
+        clearOauthPending();
+        showLogin((res.j && res.j.error) || '统一账号登录失败，请重试');
+      }
+    }).catch(function () {
+      clearOauthPending();
+      showLogin('网络异常，统一账号登录失败，请重试');
+    });
   }
 
   function setSync(kind, text) {
@@ -397,6 +596,8 @@
     tickTimer = setInterval(tick, 1000);
   }
 
+  $('unifiedLoginBtn').addEventListener('click', startUnifiedLogin);
+
   $('loginForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var name = $('nameInput').value.trim();
@@ -452,7 +653,14 @@
     if (document.visibilityState === 'visible' && token) refresh();
   });
 
-  if (token) { showApp(); } else { showLogin(); }
+  var cb = parseCallbackUrl();
+  if (cb.code || cb.error) {
+    handleUnifiedCallback();
+  } else if (token) {
+    showApp();
+  } else {
+    showLogin();
+  }
 })();
 </script>
 </body>
