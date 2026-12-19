@@ -13,3 +13,4 @@ push.json
 android/.build/
 runs/
 !android/res/mipmap-*/ic_launcher.png
+android/dist/

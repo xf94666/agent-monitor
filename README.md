@@ -58,7 +58,7 @@ $env:JAVA_HOME='<jdk>'; $env:ANDROID_HOME='<android-sdk>'
 pwsh -NoProfile -File android\build.ps1
 ```
 
-产物 `android\dist\agent-monitor.apk`（包名 `com.agentmonitor.app`，约 29 KB），签名 keystore 与口令说明在 `.local\`（不入库）。服务器地址在 `android\server.txt`，内置证书 `android\server-cert.cer`，失败时展示 `android\assets\offline.html`。
+产物 `android\dist\agent-monitor.apk`（包名 `com.agentmonitor.app`，约 29 KB），构建产物不入库，仅通过 GitHub Releases 附件发布；签名 keystore 与口令说明在 `.local\`（不入库）。服务器地址在 `android\server.txt`，内置证书 `android\server-cert.cer`，失败时展示 `android\assets\offline.html`。
 本地验收留档：`tmp\shots\`（`01-login-390x844.png`、`02-login-error-390x844.png`、`03-tasks-390x844.png`、`04-tasks-refresh-390x844.png`、`05-expired-390x844.png`）与 `tmp\mobile-shots-result.json`，对应脚本 `tmp\mobile-shots.mjs`（Chrome 无头 + CDP，390x844 手机视口）。
 
 ## 测试
