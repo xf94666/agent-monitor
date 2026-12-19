@@ -110,6 +110,19 @@
   .subline-note { opacity: .82; }
   .summary { font-size: 12.5px; margin: 10px 0 0; color: var(--muted); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   body[data-theme="light"] .summary { color: #5d7185; }
+  /* 监督者特殊状态：全程独立巡检，不进入三列、不参与预估计时与超时告警 */
+  .supervisor-bar { display: inline-flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin-top: 10px; padding: 4px 10px; border-radius: 999px; border: 1px solid #3d4f86; background: rgba(99,102,241,.14); color: #c7d2fe; font-size: 12px; line-height: 1.5; }
+  .supervisor-bar i { width: 7px; height: 7px; border-radius: 50%; background: #818cf8; flex: 0 0 auto; }
+  .supervisor-bar b { font-weight: 700; }
+  .supervisor-bar em { font-style: normal; font-size: 11px; color: var(--muted); }
+  .supervisor-bar.done { border-color: var(--line); background: transparent; color: var(--muted); }
+  .supervisor-bar.done i { background: var(--muted); }
+  .supervisor-bar.blocked { border-color: #714715; background: #2d1d0d; color: #ffbd7a; }
+  .supervisor-bar.blocked i { background: #ffbd7a; }
+  body[data-theme="light"] .supervisor-bar { border-color: #b9c6f5; background: #eef1ff; color: #3f4d9a; }
+  body[data-theme="light"] .supervisor-bar.done { border-color: var(--line); background: transparent; color: var(--muted); }
+  body[data-theme="light"] .supervisor-bar.blocked { border-color: #f0c389; background: #fff3df; color: #9a5a00; }
+  body[data-theme="light"] .supervisor-bar.blocked i { background: #9a5a00; }
 
   .status-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
   .status-col { border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); padding: 10px 11px; min-width: 0; display: flex; flex-direction: column; }
@@ -133,6 +146,8 @@
   body[data-theme="light"] .flag.pending { color: #93600f; background: #fff3dc; border-color: #f1c98a; }
   .flag.new { color: #c9b8ff; background: #21183b; border: 1px solid #4b3a80; }
   body[data-theme="light"] .flag.new { color: #5b3fc4; background: #f1ecff; border-color: #d3c6f7; }
+  .flag.call { color: #ffb0b0; background: #3a1717; border: 1px solid #9a3333; }
+  body[data-theme="light"] .flag.call { color: #b42323; background: #fdecec; border-color: #e9a0a0; }
   .status-col li .item-timing { flex: 1 1 100%; font-size: 11px; color: var(--muted); line-height: 1.45; font-variant-numeric: tabular-nums; font-weight: 400; opacity: .92; }
   .status-col li .item-timing .t-actual { color: var(--text); font-weight: 700; }
   .item-timing .elapsed { color: var(--accent2); font-weight: 600; }
@@ -252,14 +267,18 @@
     if (m >= 120) return (m / 60).toFixed(1).replace(/\.0$/, '') + ' 小时';
     return Math.max(1, Math.round(m)) + ' 分';
   }
+  // 超预估分级（与 fast-parallel 监督者规则保持一致）：
+  // 黄 = 刚超过预估；红 = 比预估多 4 分钟，或总耗时达到预估的 1.5 倍（先到哪个算哪个）。
+  function overrunIsRed(overMs, elapsedMs, estMs) {
+    return overMs >= 4 * 60000 || elapsedMs >= estMs * 1.5;
+  }
   function overrunInfo(actualMin, estimateMin) {
     const a = Number(actualMin), e = Number(estimateMin);
     if (!(a > 0 && e > 0) || a <= e) return null;
     const over = a - e;
     const ratio = a / e;
-    if (over >= 20 || (ratio >= 2 && over >= 8)) return { level: 'big', cls: 'over-big', over };
-    if (over >= 5 || ratio >= 1.5) return { level: 'slight', cls: 'over', over };
-    return null;
+    const big = over >= 4 || ratio >= 1.5;
+    return { level: big ? 'big' : 'slight', cls: big ? 'over-big' : 'over', over };
   }
 
   // ---- 剩余/超时统一 helper（全页所有“剩余时间”位置都走这里）----
@@ -290,7 +309,7 @@
   }
   // leaves: [{ status, estimateMin }]。权重 = estimateMin；单步缺失按 1 分兜底；全部缺失按步骤数等权（每步 1 分）。
   function progressStats(leaves) {
-    const list = Array.isArray(leaves) ? leaves : [];
+    const list = (Array.isArray(leaves) ? leaves : []).filter((s) => !isSupervisorStep(s));
     const agg = { done: 0, doing: 0, blocked: 0, pending: 0 };
     const counts = { done: 0, doing: 0, blocked: 0, pending: 0 };
     const stOf = (s) => (s && s.status === 'done' ? 'done' : s && s.status === 'doing' ? 'doing' : s && s.status === 'blocked' ? 'blocked' : 'pending');
@@ -355,7 +374,9 @@
     const delta = live ? Math.max(0, n - srv) : 0;
     let elapsedMs = Math.max(0, (Number(task.activeMs) || 0) + delta);
     if (isDoneTask && isNum(task.actualMin) && Number(task.actualMin) > 0) elapsedMs = Number(task.actualMin) * ONE_MIN_MS;
-    const leaves = (work && Array.isArray(work.leaves)) ? work.leaves : [];
+    const rawLeaves = (work && Array.isArray(work.leaves)) ? work.leaves : [];
+    const leaves = rawLeaves.filter((s) => !isSupervisorStep(s));
+    const onlySupervisor = rawLeaves.length > 0 && leaves.length === 0;
     // 并行口径：每个代理自己的剩余按“状态内串行”相加，多代理之间取关键路径（最大值）——
     // 正在做剩余、待做预估、阻塞预估各自对代理取 max；这样 3 个子代理并行时“共/还剩”不会随每秒流逝而骤降。
     const byAgentDoing = new Map(), byAgentPending = new Map(), byAgentBlocked = new Map();
@@ -398,6 +419,11 @@
       remainingMs = 0;
       totalMs = elapsedMs;
       pct = 100;
+      segs = { doneMs: elapsedMs, doingMs: 0, blockedMs: 0, pendingMs: 0 };
+    } else if (onlySupervisor) {
+      remainingMs = 0;
+      totalMs = elapsedMs;
+      pct = totalMs > 0 ? 100 : null;
       segs = { doneMs: elapsedMs, doingMs: 0, blockedMs: 0, pendingMs: 0 };
     } else if (leaves.length) {
       remainingMs = doingRemainMs + blockedMs + pendingMs;
@@ -476,8 +502,9 @@
     const elapsed = Math.max(0, Number(elapsedMs) || 0);
     const n = overMinutes(elapsed, est);
     if (n == null) return '';
-    const ratio = elapsed / (est * 60000);
-    return (n >= 10 || ratio >= 2) ? 'over over-big' : 'over';
+    const estMs = est * 60000;
+    const ratio = elapsed / estMs;
+    return overrunIsRed(elapsed - estMs, elapsed, estMs) ? 'over over-big' : 'over';
   }
   // 超时小卡片整卡底色 class：step-over（轻微=浅黄）/ step-over over-big（严重=浅红）
   // 仅用于 .status-col li 超时步骤卡片与 .now-item 正在做条目，绝不给 .task-card / .now-box
@@ -579,8 +606,18 @@
     const parentIds = new Set(steps.map((s) => s.parent).filter(Boolean));
     return steps.filter((s) => !parentIds.has(s.id));
   }
+  function isSupervisorName(name) {
+    const n = String(name || '').trim();
+    return n === '监督者' || /^supervisor$/i.test(n);
+  }
+  function isSupervisorStep(s) {
+    return !!(s && (isSupervisorStepRole(s) || isSupervisorName(s.agent)));
+  }
+  function isSupervisorStepRole(s) {
+    return String((s && (s.role || '')) || '').toLowerCase() === 'supervisor' || !!(s && s.supervisor === true);
+  }
   function taskAgents(t) {
-    let agents = Array.isArray(t.agents) ? t.agents.slice() : [];
+    let agents = Array.isArray(t.agents) ? t.agents.filter((a) => !isSupervisorName(a && a.name)) : [];
     const steps = Array.isArray(t.steps) ? t.steps : [];
     if (!steps.length) {
       if (agents.length) return agents;
@@ -591,7 +628,7 @@
       }];
     }
     const known = new Set(agents.map((a) => a.name));
-    const leaves = leafSteps(steps);
+    const leaves = leafSteps(steps).filter((s) => !isSupervisorStep(s));
     leaves.forEach((s) => {
       if (!s.agent || known.has(s.agent)) return;
       known.add(s.agent);
@@ -610,12 +647,22 @@
     const steps = Array.isArray(t.steps) ? t.steps : [];
     const stepsMode = steps.length > 0;
     const leaves = stepsMode ? leafSteps(steps) : [];
+    const workerLeaves = leaves.filter((s) => !isSupervisorStep(s));
     const byId = new Map(steps.map((s) => [s.id, s]));
     const agents = taskAgents(t);
-    const done = [], doing = [], waitItems = [], finished = [];
+    const done = [], doing = [], waitItems = [], finished = [], supervisors = [];
     const leavesByAgent = new Map();
     if (stepsMode) {
       leaves.forEach((s) => {
+        if (isSupervisorStep(s)) {
+          supervisors.push({
+            text: s.title || '全程监督', agent: s.agent || '监督者',
+            status: s.status || 'pending', note: s.note || '',
+            startedAt: s.startedAt || '', startedAtMs: Number(s.startedAtMs) || 0,
+            doneAt: s.doneAt || '', doneAtMs: Number(s.doneAtMs) || 0,
+          });
+          return;
+        }
         const key = s.agent || '';
         if (!leavesByAgent.has(key)) leavesByAgent.set(key, []);
         leavesByAgent.get(key).push(s);
@@ -640,7 +687,7 @@
         else waitItems.push({ ...item, blocked: false, kind: 'pending' });
       });
     }
-    // 同一代理多条叶子 doing：按 startedAtMs 降序（缺失排后，稳定取原顺序最后一条）只留 1 条，并标记重复数
+    // 同一代理多条叶子 doing：按 startedAtMs 降序（缺失排后，稳定取原顺序最后一条）只留 1 条，并标记重复数。监督者不进入普通 doing 队列，单列特殊状态。
     const doingGroups = new Map();
     doing.forEach((it) => {
       const k = it.agent || '';
@@ -662,6 +709,7 @@
 
     agents.forEach((a, idx) => {
       const name = a.name || ('代理 ' + (idx + 1));
+      if (isSupervisorName(name)) return;
       const st = a.status || 'running';
       if (!stepsMode) {
         items(a.completed).forEach((it) => done.push({ ...it, agent: name, kind: 'done', doneAt: it.doneAt || it.time || '' }));
@@ -689,12 +737,18 @@
       else if (assigned.length && !doingN && !pendingN && !blockedN) liveStatus = 'completed';
       if (liveStatus === 'completed') finished.push({ ...a, name, completedCount: doneN });
     });
-    return { agents, stepsMode, totalSteps: leaves.length, leaves, done, doing: dedupedDoing, waitItems, finished };
+    return { agents, stepsMode, totalSteps: workerLeaves.length, leaves: workerLeaves, done, doing: dedupedDoing, waitItems, finished, supervisors };
   }
 
   function emptyLi(text) { return `<li class="empty-li">${escapeHtml(text)}</li>`; }
 
   function listItemHtml(it, opts = {}) {
+    const supStep = isSupervisorStep(it);
+    if (supStep) {
+      const st = String(it.status || (opts.kind === 'done' ? 'done' : 'doing'));
+      const label = st === 'done' ? '监督已结束' : st === 'blocked' ? '监督受阻' : st === 'pending' ? '监督待命' : '全程监督中';
+      return `<li class="supervisor-item"><span class="who">${escapeHtml(it.agent || '监督者')}</span><span class="flag supervisor" style="font-size:10.5px;padding:0 6px;border-radius:5px;line-height:1.6;font-weight:700;color:#c7d2fe;background:#1f2555;border:1px solid #3d4f86">${label}</span><span class="item-text">${escapeHtml(it.text || '')}</span></li>`;
+    }
     const tags = [];
     if (opts.agent) tags.push(`<span class="who">${escapeHtml(opts.agent)}</span>`);
     if (opts.flag === 'blocked') tags.push('<span class="flag blocked">卡住</span>');
@@ -704,14 +758,17 @@
     let timing = '';
     let liCls = '';
     let liAttrs = '';
+    let callFlag = '';
     if (kind === 'doing') {
       const startMs = Number(it.startedAtMs) || 0;
       const est = Number(it.estimateMin) || 0;
       const basis = it.estimateBasis || 'none';
       const conf = it.estimateConfidence || 'none';
+      const overCls = stepOverClass(Math.max(0, Date.now() - startMs), est);
       liCls = cardOverClass(Math.max(0, Date.now() - startMs), est);
       liAttrs = ` data-over-card data-elapsed-start="${startMs}" data-est-min="${est}"`;
-      timing = `<span class="item-timing step-timing ${stepOverClass(Date.now() - startMs, est)}" data-order="doing" data-elapsed-start="${startMs}" data-est-min="${est}" data-basis="${escapeHtml(basis)}" data-conf="${escapeHtml(conf)}">${stepTimingText(startMs, est, Math.max(0, Date.now() - startMs), 'doing', basis, conf)}</span>`;
+      if (/over-big/.test(overCls)) callFlag = '<span class="flag call" title="已明显超预估：监督者应立即介入，拆分剩余工作、重派或接管加速">需监督者介入</span>';
+      timing = `<span class="item-timing step-timing ${overCls}" data-order="doing" data-elapsed-start="${startMs}" data-est-min="${est}" data-basis="${escapeHtml(basis)}" data-conf="${escapeHtml(conf)}">${stepTimingText(startMs, est, Math.max(0, Date.now() - startMs), 'doing', basis, conf)}</span>`;
     } else if (kind === 'blocked') {
       const startMs = Number(it.startedAtMs) || 0;
       const startLabel = it.startedAt || (startMs ? fmtClockHM(startMs) : '');
@@ -739,7 +796,7 @@
       if (est > 0) parts.push(`预估 ${est} 分`);
       timing = parts.length ? `<span class="item-timing">${parts.join(' · ')}</span>` : '';
     }
-    return `<li class="${liCls}"${liAttrs}>${tags.join('')}<span class="item-text">${escapeHtml(it.text)}</span>${timing}</li>`;
+    return `<li class="${liCls}"${liAttrs}>${tags.join('')}${callFlag}<span class="item-text">${escapeHtml(it.text)}</span>${timing}</li>`;
   }
 
   // 已完成任务紧凑行：一任务一行，语义与已完成全卡一致（预估/补估/暂无预估 + 实际用时/未知 + 低置信 tag）。
@@ -860,6 +917,20 @@
       ...(t.startedAt ? [`<li class="start-line"><time>${escapeHtml(t.startedAt)}</time><span>任务开始</span></li>`] : []),
     ].join('') || emptyLi('暂无业务动态');
 
+    const sups = work.supervisors || [];
+    let supervisorHtml = '';
+    if (sups.length) {
+      const supStatuses = sups.map((x) => String(x.status || 'doing'));
+      const supActive = supStatuses.some((s) => s === 'doing');
+      const supBlocked = supStatuses.some((s) => s === 'blocked');
+      const supDone = supStatuses.every((s) => s === 'done');
+      const supCls = supDone ? 'done' : supBlocked ? 'blocked' : supActive ? 'active' : 'waiting';
+      const supLabel = supDone ? '监督已结束' : supBlocked ? '监督受阻' : supActive ? '全程监督中' : '监督待命';
+      const supDetail = supDone ? '' : '独立巡检 · 不参与步骤计时与超时告警';
+      const supTip = sups.map((x) => x.text || '').filter(Boolean).join('；') || '监督者全流程巡检';
+      supervisorHtml = `<div class="supervisor-bar ${supCls}" data-supervisor-status="${escapeHtml(supCls)}" title="${escapeHtml(supTip)}"><i></i><b>监督者</b><span>${escapeHtml(supLabel)}</span>${supDetail ? `<em>${escapeHtml(supDetail)}</em>` : ''}</div>`;
+    }
+
     const timingAttr = escapeHtml(JSON.stringify(timingPayloadOf(t, work, serverTime)));
     return `<article class="card task-card" data-task-id="${escapeHtml(t.id)}" data-card-key="${escapeHtml(t.id)}${opts.recent ? ':recent' : ''}" data-timing="${timingAttr}">
       <div class="task-top">
@@ -874,6 +945,8 @@
       ${heroHtml}
 
       ${t.summary ? `<p class="summary">${escapeHtml(t.summary)}</p>` : ''}
+
+      ${supervisorHtml}
 
       <div class="status-grid">
         <section class="status-col done"><h3><span>✓ 已完成</span><em>${work.done.length}</em></h3><ul>${doneHtml}</ul></section>
@@ -1078,7 +1151,7 @@
   });
 
   // 供自动化测试直接校验“剩 X 分 / 超过 N 分”统一 helper 与总进度加权算法。
-  window.__qbRemain = { overMinutes, remainOrOverLabel, stepTimingText, stepOverClass, cardOverClass, progressStats, ringSegments, ringBg, fmtEstMin, computeTimeModel, ringBgSegs, kpiTotalHtml, kpiRemainHtml, legendHtml, fmtLeftMin, fmtDuration, timingPayloadOf, taskHtml, listItemHtml, collectWork };
+  window.__qbRemain = { overMinutes, remainOrOverLabel, stepTimingText, stepOverClass, cardOverClass, overrunInfo, overrunIsRed, progressStats, ringSegments, ringBg, fmtEstMin, computeTimeModel, ringBgSegs, kpiTotalHtml, kpiRemainHtml, legendHtml, fmtLeftMin, fmtDuration, timingPayloadOf, taskHtml, listItemHtml, collectWork, isSupervisorStep, isSupervisorName };
 
   refresh();
   scheduleNext(NORMAL_POLL_MS);

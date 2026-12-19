@@ -37,7 +37,7 @@ const APP_ID = 'agent-progress-monitor';
 const START_PORT = Number(process.env.QB_MONITOR_PORT || 18741);
 const ACTIVE = new Set(['planning', 'running', 'waiting', 'completing']);
 const AUTO_CLOSE_MS = 2 * 60 * 1000;
-const STALL_MS = 30 * 60 * 1000;
+const STALL_MS = 3 * 60 * 1000; // 3 分钟无台账更新且无活跃 runs 心跳才判“已中断”（仅面板兜底，不替代监督者）
 const STATUSES = new Set([...ACTIVE, 'completed', 'error']);
 
 // ---- 服务端观察台账（observations.json）：时间戳全部由服务端记录，不信任模型写的 HH:mm ----
@@ -576,7 +576,29 @@ function activeMsFromSteps(steps, createdAt, refMs, endMs) {
   return Math.max(0, total);
 }
 
-function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: [], steps: [] }) {
+// 读取 runs/<taskId>/*.json 中仍在 running 的执行/监督/测试心跳的最新 mtime，
+// 让长步骤在心跳持续刷新时不会被“已中断”兜底误判；done/completed/blocked 的心跳不再续命。
+function latestActiveRunMtime(taskId) {
+  try {
+    const dir = path.join(DATA_DIR, 'runs', taskId);
+    let latest = 0;
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.toLowerCase().endsWith('.json')) continue;
+      try {
+        const full = path.join(dir, f);
+        const hb = JSON.parse(fs.readFileSync(full, 'utf8'));
+        const st = String((hb && hb.status) || '').toLowerCase();
+        if (st === 'done' || st === 'completed' || st === 'blocked') continue;
+        latest = Math.max(latest, fs.statSync(full).mtimeMs);
+      } catch (e) { /* 单个心跳损坏忽略 */ }
+    }
+    return latest;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: [], steps: [] }, latestRunMtime = 0) {
   const obj = raw && typeof raw === 'object' ? raw : {};
   const status = STATUSES.has(obj.status) ? obj.status : 'running';
   const now = Date.now();
@@ -682,12 +704,13 @@ function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: 
   }
   // 对话中止/窗口关闭导致长期无人更新且仍有未完成步骤：显示为“已中断”，不伪装成已完成；
   // 对应对话之后再次写入时 updatedAt 变新，会自动恢复为进行中。
+  const activityRefMs = Math.max(refMs, Number(latestRunMtime) || 0);
   if (['planning', 'running', 'completing'].includes(task.status)
     && !allStepsDone
-    && now - refMs > STALL_MS) {
+    && now - activityRefMs > STALL_MS) {
     task.status = 'stalled';
     task.stalled = true;
-    task.stalledAtMs = refMs;
+    task.stalledAtMs = activityRefMs;
   }
   // 活跃用时：按步骤起止时间取并集，排除隔夜/长时间不更新的空闲空档。
   const stillActive = ['planning', 'running', 'completing', 'waiting'].includes(task.status);
@@ -782,7 +805,8 @@ function readTasks() {
     try {
       const stat = fs.statSync(full);
       const raw = JSON.parse(fs.readFileSync(full, 'utf8'));
-      list.push(normalizeTask(raw, file.replace(/\.json$/i, ''), stat.mtimeMs, stat.birthtimeMs || stat.ctimeMs, history));
+      const taskId = file.replace(/\.json$/i, '');
+      list.push(normalizeTask(raw, taskId, stat.mtimeMs, stat.birthtimeMs || stat.ctimeMs, history, latestActiveRunMtime(taskId)));
     } catch (e) {
       errors.push({ file, error: String(e.message || e) });
     }
