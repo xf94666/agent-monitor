@@ -89,7 +89,7 @@ Write-Host '> aapt2 compile'
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile 失败' }
 
 $vf = Join-Path $root 'version.txt'
-if (-not (Test-Path $vf)) { Set-Content -LiteralPath $vf -Value '0.0.2' -Encoding UTF8 -NoNewline }
+if (-not (Test-Path $vf)) { Set-Content -LiteralPath $vf -Value '0.0.3' -Encoding UTF8 -NoNewline }
 $versionName = (Get-Content -LiteralPath $vf -Raw).Trim()
 $parts = @($versionName.Split('.'))
 $maj = if ($parts.Length -ge 1) { [int]$parts[0] } else { 0 }

@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.http.SslCertificate;
 import android.net.http.SslError;
 import android.os.Build;
@@ -265,40 +267,79 @@ public class MainActivity extends Activity {
     private void buildConfigView() {
         configView = new LinearLayout(this);
         configView.setOrientation(LinearLayout.VERTICAL);
-        configView.setBackgroundColor(0xFFF5F7FA);
+        configView.setBackgroundColor(0xFFF2F4F7);
         int pad = dp(24);
         configView.setPadding(pad, pad, pad, pad);
 
         TextView title = new TextView(this);
         title.setText("连接 Agent 监控服务器");
-        title.setTextSize(22);
-        title.setTextColor(0xFF1B2733);
+        title.setTextSize(30);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(0xFF11181C);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        titleLp.bottomMargin = dp(10);
+        titleLp.topMargin = dp(12);
+        titleLp.bottomMargin = dp(8);
         configView.addView(title, titleLp);
 
         TextView desc = new TextView(this);
-        desc.setText("输入服务器域名或 IP（可带路径），仅支持 https。地址保存在本机，下次启动自动连接。");
+        desc.setText("输入服务器域名或 IP，连接你的 Agent 实时进度。");
         desc.setTextSize(14);
         desc.setTextColor(0xFF5A6B7B);
         LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        descLp.bottomMargin = dp(18);
+        descLp.bottomMargin = dp(20);
         configView.addView(desc, descLp);
+
+        // 纯白大圆角卡片（代码构造圆角，浅色主题下保持清晰对比）
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(0xFFFFFFFF);
+        cardBg.setCornerRadius(dp(22));
+        card.setBackground(cardBg);
+        card.setPadding(dp(20), dp(22), dp(20), dp(22));
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.bottomMargin = dp(20);
+
+        TextView label = new TextView(this);
+        label.setText("服务器地址");
+        label.setTextSize(14);
+        label.setTypeface(Typeface.DEFAULT_BOLD);
+        label.setTextColor(0xFF11181C);
+        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        labelLp.bottomMargin = dp(10);
+        card.addView(label, labelLp);
 
         serverInput = new EditText(this);
         serverInput.setSingleLine(true);
-        serverInput.setHint("例如 https://你的服务器/monitor/");
+        serverInput.setHint("example.com");
         serverInput.setTextSize(16);
         serverInput.setTextColor(0xFF1B2733);
         serverInput.setHintTextColor(0xFF8A9AAB);
         serverInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        serverInput.setPadding(dp(4), dp(10), dp(4), dp(10));
+        serverInput.setGravity(Gravity.CENTER_VERTICAL);
+        serverInput.setPadding(dp(14), 0, dp(14), 0);
+        GradientDrawable inputBg = new GradientDrawable();
+        inputBg.setColor(0xFFFFFFFF);
+        inputBg.setCornerRadius(dp(14));
+        inputBg.setStroke(dp(1), 0xFFD9DEE5);
+        serverInput.setBackground(inputBg);
         LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
         inputLp.bottomMargin = dp(10);
-        configView.addView(serverInput, inputLp);
+        card.addView(serverInput, inputLp);
+
+        TextView helper = new TextView(this);
+        helper.setText("仅支持 https，请输入完整地址");
+        helper.setTextSize(13);
+        helper.setTextColor(0xFF0A84FF);
+        LinearLayout.LayoutParams helperLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        helperLp.bottomMargin = dp(16);
+        card.addView(helper, helperLp);
 
         configError = new TextView(this);
         configError.setTextColor(0xFFC0392B);
@@ -306,20 +347,35 @@ public class MainActivity extends Activity {
         configError.setVisibility(View.GONE);
         LinearLayout.LayoutParams errLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        errLp.bottomMargin = dp(18);
-        configView.addView(configError, errLp);
+        errLp.bottomMargin = dp(16);
+        card.addView(configError, errLp);
 
         Button btn = new Button(this);
         btn.setText("连接服务器");
         btn.setTextColor(0xFFFFFFFF);
         btn.setTextSize(16);
+        btn.setTypeface(Typeface.DEFAULT_BOLD);
         btn.setAllCaps(false);
-        btn.setBackgroundColor(0xFF2563EB);
-        btn.setPadding(dp(12), dp(12), dp(12), dp(12));
+        GradientDrawable btnBg = new GradientDrawable();
+        btnBg.setColor(0xFF0A84FF);
+        btnBg.setCornerRadius(dp(16));
+        btn.setBackground(btnBg);
+        btn.setMinimumHeight(dp(52));
+        btn.setPadding(dp(16), 0, dp(16), 0);
         btn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { onConnectClicked(); }
         });
-        configView.addView(btn, new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+        card.addView(btn, btnLp);
+
+        configView.addView(card, cardLp);
+
+        TextView footer = new TextView(this);
+        footer.setText("地址仅保存在本机，稍后可在设置中重新配置。");
+        footer.setTextSize(13);
+        footer.setTextColor(0xFF5A6B7B);
+        configView.addView(footer, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         root.addView(configView, new FrameLayout.LayoutParams(

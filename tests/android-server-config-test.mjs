@@ -8,7 +8,7 @@
  * - MainActivity：SharedPreferences 保存/读取、https 校验、/monitor/ 路径补全、
  *   JS bridge（@JavascriptInterface）重新配置入口、证书 pin 比对与失败 cancel 分支；
  * - build.ps1：不再复制/引用 server.txt、不引用真实/占位地址、仍打包固定证书、不生成新密钥；
- * - manifest / version.txt：版本 0.0.2 / versionCode 2，保留 usesCleartextTraffic=false；
+ * - manifest / version.txt：版本 0.0.3 / versionCode 3，保留 usesCleartextTraffic=false；
  * - server-cert.cer：存在非空、证书开头字节合法、SHA-256 与内置固定指纹一致；
  * - 本机被忽略的 android/server.txt 中的主机名不得出现在跟踪源码/脚本/文档中；
  * - 地址规范化逻辑（JS 等价实现）用固定用例断言。
@@ -75,11 +75,26 @@ check(ps1ServerLines.every((l) => /staleServer|gen|^\s*#/.test(l)), 'server.txt 
 
 // ---------- 3. manifest / version.txt ----------
 const mf = read('android/AndroidManifest.xml');
-check(/android:versionName="0\.0\.2"/.test(mf), 'manifest versionName=0.0.2');
-check(/android:versionCode="2"/.test(mf), 'manifest versionCode=2');
+check(/android:versionName="0\.0\.3"/.test(mf), 'manifest versionName=0.0.3');
+check(/android:versionCode="3"/.test(mf), 'manifest versionCode=3');
 check(/android:usesCleartextTraffic="false"/.test(mf), 'manifest 保留 usesCleartextTraffic=false');
 const ver = read('android/version.txt').trim();
-check(ver === '0.0.2', 'version.txt=0.0.2（实际：' + ver + '）');
+check(ver === '0.0.3', 'version.txt=0.0.3（实际：' + ver + '）');
+
+// ---------- 3b. MainActivity direction-b 样式断言 ----------
+check(/0xFFF2F4F7/.test(java), '配置页浅灰背景 #F2F4F7');
+check(/0xFFFFFFFF/.test(java), '配置页纯白卡片底色');
+check(/GradientDrawable/.test(java), '圆角用 GradientDrawable 代码构造');
+check(/setCornerRadius\(dp\(22\)\)/.test(java), '卡片圆角约 22dp');
+check(/setTextSize\(30\)/.test(java), '标题 30sp 粗黑');
+check(/Typeface\.DEFAULT_BOLD/.test(java), '标题/按钮使用粗体');
+check(/0xFF0A84FF/.test(java), '主按钮蓝色 #0A84FF');
+check(/setHint\("example\.com"\)/.test(java), '输入框 hint 仅占位 example.com，不含真实地址');
+check(/dp\(52\)/.test(java), '输入框/主按钮高度约 52dp');
+check(java.includes('仅支持 https'), '配置页保留「仅支持 https」辅助说明');
+check(java.includes('地址仅保存在本机'), '配置页保留「地址仅保存在本机」说明');
+check(/0xFF1B2733|0xFF11181C/.test(java), '浅色主题下正文/标题深色，对比清晰');
+check(!/0xFF2563EB/.test(java), '不再使用旧主按钮蓝 #2563EB');
 
 // ---------- 4. offline.html ----------
 const offline = read('android/assets/offline.html');
@@ -87,6 +102,14 @@ check(offline.includes('reconfigure'), 'offline.html 提供「重新配置服务
 check(offline.includes('retry'), 'offline.html 提供「重试连接」bridge 入口');
 check(!/monitor\.example\.com/.test(offline), 'offline.html 不写死服务器地址');
 check(!/https?:\/\/[^"'\s]+\.example/.test(offline), 'offline.html 不含固定外链');
+check(offline.includes('#F2F4F7'), 'offline.html 浅灰底 #F2F4F7');
+check(offline.includes('border-radius: 22px'), 'offline.html 白色大圆角卡片（22px）');
+check(offline.includes('无法连接服务器'), 'offline.html 标题「无法连接服务器」');
+check(offline.includes('重试连接'), 'offline.html 主按钮「重试连接」');
+check(offline.includes('重新配置服务器'), 'offline.html 次按钮「重新配置服务器」');
+check(offline.includes('#0A84FF'), 'offline.html 主按钮蓝色 #0A84FF');
+check(offline.includes('仅保存在本机'), 'offline.html 底部本机保存提示');
+check(!/@import|url\(http/.test(offline), 'offline.html 无外部依赖/字体');
 
 // ---------- 5. server-cert.cer ----------
 const certPath = path.join(ROOT, 'android/server-cert.cer');
