@@ -21,16 +21,28 @@
     <div class="status" id="status">离线：无法连接到进度服务器</div>
     <div class="row">
       <button type="button" class="primary" id="btn-refresh">重试连接</button>
+      <button type="button" id="btn-config">重新配置服务器</button>
     </div>
-    <p class="status" id="srv-name" style="margin:16px 0 0"></p>
+    <p class="status" id="hint" style="margin:16px 0 0">如提示服务器证书不匹配，请检查服务器证书，或重新配置服务器地址。</p>
   </div>
 <script>
 (function () {
-  var url = 'https://monitor.example.com/monitor/';
-  var nameEl = document.getElementById('srv-name');
-  if (nameEl) nameEl.textContent = url;
+  function host() { return window.AndroidHost || null; }
+
   document.getElementById('btn-refresh').addEventListener('click', function () {
-    location.href = url;
+    var h = host();
+    if (h && typeof h.retry === 'function') {
+      h.retry();
+    } else {
+      location.reload();
+    }
+  });
+
+  document.getElementById('btn-config').addEventListener('click', function () {
+    var h = host();
+    if (h && typeof h.reconfigure === 'function') {
+      h.reconfigure();
+    }
   });
 })();
 </script>

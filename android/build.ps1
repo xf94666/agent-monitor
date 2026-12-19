@@ -1,7 +1,8 @@
-# 构建「Agent 进度」独立 WebView App，产出 dist/agent-monitor.apk。
-# 依赖：JDK 17（javac / jar / keytool），Android SDK（aapt2 / d8 / zipalign / apksigner / android.jar）
+﻿# 构建「Agent 进度」独立 WebView App，产出 dist/agent-monitor.apk。
+# 依赖：JDK 17（javac / jar），Android SDK（aapt2 / d8 / zipalign / apksigner / android.jar）
 # 用法：pwsh -NoProfile -File <repo>\android\build.ps1
-# 默认使用独立 keystore：.local\agentmonitor.keystore（alias agentmonitor）；缺失时自动生成。
+# 签名使用既有独立 keystore：.local\agentmonitor.keystore（alias agentmonitor）；不在本脚本生成新密钥。
+# APK 不内置任何服务器地址：服务器地址由 App 首次启动时用户输入并保存在本机。
 
 param(
   [string]$Keystore = ''
@@ -42,23 +43,13 @@ $androidJar = (Get-ChildItem $sdk -Recurse -Filter 'android.jar' -ErrorAction Si
   Sort-Object FullName -Descending | Select-Object -First 1).FullName
 if (-not $androidJar) { throw '找不到 platforms 下的 android.jar' }
 
-# keystore：默认独立文件；缺失时自动生成（本地私有，不入库）。
+# keystore：使用既有本地私有文件（不入库）；本脚本不生成新密钥、不回显口令。
 $ksDir = Join-Path $repoRoot '.local'
 $defaultKs = Join-Path $ksDir 'agentmonitor.keystore'
 $ks = if ($Keystore) { [System.IO.Path]::GetFullPath($Keystore) } else { $defaultKs }
 $ksPass = 'agentmonitor'
 if (-not (Test-Path -LiteralPath $ks)) {
-  New-Item -ItemType Directory -Force -Path $ksDir | Out-Null
-  & keytool -genkeypair -keystore $ks -alias agentmonitor -keyalg RSA -keysize 2048 -validity 10950 `
-    -storepass $ksPass -keypass $ksPass -dname "CN=AgentMonitor, O=Local, C=CN"
-  if ($LASTEXITCODE -ne 0) { throw 'keystore 生成失败' }
-  $note = @"
-agentmonitor.keystore（本地私有，不要提交入库）
-- 路径：$ks
-- alias：agentmonitor
-- storepass / keypass：$ksPass
-"@
-  Set-Content -LiteralPath (Join-Path $ksDir 'keystore.txt') -Value $note -Encoding UTF8
+  throw "签名 keystore 不存在：$ks（请放置既有 .local\agentmonitor.keystore，本脚本不生成新密钥）"
 }
 
 Write-Host "> SDK: $sdk"
@@ -66,12 +57,11 @@ Write-Host '> 准备资源'
 if (Test-Path $gen) { Remove-Item $gen -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $gen, (Join-Path $gen 'assets'), (Join-Path $gen 'classes'), (Join-Path $gen 'dex'), $out | Out-Null
 
-# assets：服务器地址 + 内置固定证书
-$serverTxt = Join-Path $root 'server.txt'
-if (Test-Path $serverTxt) {
-  Copy-Item $serverTxt (Join-Path $gen 'assets\server.txt') -Force
-} else {
-  Set-Content -LiteralPath (Join-Path $gen 'assets\server.txt') -Value 'https://monitor.example.com/monitor/' -Encoding UTF8 -NoNewline
+# assets：仅内置固定证书与离线状态页；不打包任何服务器地址。
+# 清理旧构建残留的 server.txt（历史上曾被复制进 assets），避免旧地址进入 APK。
+$staleServer = Join-Path $gen 'assets\server.txt'
+if (Test-Path -LiteralPath $staleServer) {
+  Remove-Item -LiteralPath $staleServer -Force
 }
 $certSrc = Join-Path $root 'server-cert.cer'
 if (Test-Path $certSrc) {
@@ -91,7 +81,7 @@ Write-Host '> aapt2 compile'
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile 失败' }
 
 $vf = Join-Path $root 'version.txt'
-if (-not (Test-Path $vf)) { Set-Content -LiteralPath $vf -Value '0.0.1' -Encoding UTF8 -NoNewline }
+if (-not (Test-Path $vf)) { Set-Content -LiteralPath $vf -Value '0.0.2' -Encoding UTF8 -NoNewline }
 $versionName = (Get-Content -LiteralPath $vf -Raw).Trim()
 $parts = @($versionName.Split('.'))
 $maj = if ($parts.Length -ge 1) { [int]$parts[0] } else { 0 }

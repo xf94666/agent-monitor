@@ -11,7 +11,7 @@
 | `cloud.mjs` | 云端中转服务（默认 `127.0.0.1:18732`，由 Caddy 反代 `/monitor/*`）：接收本机推送的快照、校验统一账号 token 后返回状态、代理登录/登出/改密到 auth-center、托管 `mobile.html`。 |
 | `mobile.html` | 手机端页面：统一账号登录 → 任务卡片列表，2 秒自动刷新，token 失效自动回登录页。 |
 | `estimate.mjs` | 时间口径与进度估算逻辑。 |
-| `android/` | Android WebView 套壳工程（包名 `com.agentmonitor.app`，内置服务器证书，加载 `https://monitor.example.com/monitor/`）。 |
+| `android/` | Android WebView 套壳工程（包名 `com.agentmonitor.app`，内置服务器证书；首次启动由用户输入并保存服务器地址，仅 https）。 |
 | `tests/` | 自检测试。 |
 
 ## 本机运行
@@ -58,7 +58,7 @@ $env:JAVA_HOME='<jdk>'; $env:ANDROID_HOME='<android-sdk>'
 pwsh -NoProfile -File android\build.ps1
 ```
 
-产物 `android\dist\agent-monitor.apk`（包名 `com.agentmonitor.app`，约 29 KB），构建产物不入库，仅通过 GitHub Releases 附件发布；签名 keystore 与口令说明在 `.local\`（不入库）。服务器地址在 `android\server.txt`，内置证书 `android\server-cert.cer`，失败时展示 `android\assets\offline.html`。
+产物 `android\dist\agent-monitor.apk`（包名 `com.agentmonitor.app`），构建产物不入库，仅通过 GitHub Releases 附件发布；签名 keystore 在 `.local\`（不入库），脚本不生成新密钥。服务器地址由 App 首次启动时用户输入并保存在本机，不内置；内置固定证书 `android\server-cert.cer`，失败时展示 `android\assets\offline.html`（可重新配置服务器）。
 本地验收留档：`tmp\shots\`（`01-login-390x844.png`、`02-login-error-390x844.png`、`03-tasks-390x844.png`、`04-tasks-refresh-390x844.png`、`05-expired-390x844.png`）与 `tmp\mobile-shots-result.json`，对应脚本 `tmp\mobile-shots.mjs`（Chrome 无头 + CDP，390x844 手机视口）。
 
 ## 测试
