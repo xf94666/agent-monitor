@@ -257,6 +257,7 @@ async function main() {
     const detailHtml = await evalJs(cdp, 'document.querySelector(\'[data-role="task-card"] .detail\') ? document.querySelector(\'[data-role="task-card"] .detail\').innerText : ""');
     check('09 展开步骤已渲染', detailHtml.includes('初始化项目骨架') && detailHtml.includes('回归测试'), detailHtml.slice(0, 120));
     check('09 展开后出现「收起步骤」', await evalJs(cdp, 'document.body.innerText.includes("收起步骤")'));
+    check('09 完成步骤时间信息不重复显示', (detailHtml.match(/实际 8 分 · 预估 3 分/g) || []).length === 1, detailHtml.slice(0, 220));
     await shoot(cdp, '09-task-expanded.png');
     await reachability(cdp, '09');
     await shootFull(cdp, '09-task-expanded-full.png');

@@ -416,17 +416,42 @@
     .tabbar { padding-left: 24px; padding-right: 24px; }
   }
 
-  /* ---------- 响应式：平板竖屏（双列任务卡） ---------- */
+  /* ---------- 响应式：平板竖屏及以上（单焦点任务流，减少重复与次要信息） ---------- */
   @media (min-width: 700px) {
-    #list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; align-items: start; }
-    .empty-card { grid-column: 1 / -1; }
+    .app { width: 100%; max-width: 680px; margin: 0 auto; }
+    .overview-col, .list-heading, .who-foot { display: none; }
+    .content-grid { display: block; }
+    #list { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+    .card { padding: 14px 18px; border-radius: 18px; }
+    .card-top { gap: 10px; }
+    .proj { display: none; }
+    .card h3 { margin-top: 4px; font-size: 18px; }
+    .sum { display: none; }
+    .meta > span:nth-child(n+3) { display: none; }
+    .doing-box { margin-top: 6px; }
+    .doing-line:nth-child(n+2) { display: none; }
+    .doing-line .note, .doing-line .item-timing { display: none; }
+    .blocked-box { margin-top: 6px; padding: 8px 12px; }
+    .toggle {
+      display: inline-flex; align-items: center; width: auto; min-height: 44px;
+      margin-top: 8px; padding: 0 14px; border: 1px solid var(--line);
+      border-radius: 12px; background: var(--card); font-size: 13px; color: var(--text-2);
+    }
+    .term-row {
+      display: inline-flex; vertical-align: top; max-width: 100%;
+      margin-top: 8px; margin-left: 8px; flex-direction: row; flex-wrap: wrap;
+      align-items: center; gap: 8px;
+    }
+    .term-btn { width: auto; padding: 0 14px; font-size: 13px; border-width: 1px; }
+    .term-actions { flex: 0 0 auto; }
+    .term-hint, .term-err { flex: 1 1 100%; text-align: left; }
   }
 
   /* ---------- 响应式：平板横屏 / 桌面 ---------- */
   @media (min-width: 960px) {
     body { background: #E9EDF3; }
     #appView {
-      max-width: 1200px; flex-direction: row;
+      max-width: 1120px; flex-direction: row;
       border: 0; box-shadow: 0 0 0 1px rgba(17, 24, 39, .04), 0 24px 64px rgba(17, 24, 39, .08);
     }
     .tabbar {
@@ -438,20 +463,15 @@
     .tab-item { flex: none; min-height: 64px; border-radius: 16px; }
     .tab-item svg { width: 24px; height: 24px; }
     #progressView { flex: 1; min-width: 0; }
-    .app { padding: 22px 28px 20px; gap: 14px; }
+    .app { max-width: 860px; margin: 0 auto; padding: 24px 28px 24px; gap: 14px; }
     .header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 18px; }
     .header h1 { grid-row: 1 / 3; }
     .status-line { margin-top: 0; justify-content: flex-end; }
     .header-stats { margin-top: 4px; justify-content: flex-end; }
-    .content-grid {
-      display: grid; grid-template-columns: minmax(280px, 330px) minmax(0, 1fr);
-      gap: 18px; align-items: start;
-    }
-    .overview-col { position: sticky; top: 4px; }
-    #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; align-items: start; }
+    .content-grid { display: block; }
+    #list { display: flex; flex-direction: column; gap: 10px; }
     .me-page { padding: 28px 32px 32px; }
     .me-page > * { width: 100%; max-width: 720px; margin-left: auto; margin-right: auto; }
-    .who-foot { padding: 8px 28px 22px; }
   }
 </style>
 </head>
@@ -635,6 +655,11 @@
   var terminatingId = '';
   var terminateError = '';
   var failCount = 0;
+  var clockOffsetMs = 0;
+  function syncClock(j) {
+    if (j && Number.isFinite(Number(j.serverTime))) clockOffsetMs = Number(j.serverTime) - Date.now();
+  }
+  function serverNow() { return Date.now() + clockOffsetMs; }
   var pollTimer = null;
   var tickTimer = null;
   var flowTimer = null;
@@ -1403,7 +1428,7 @@
   }
 
   function renderCard(t, now) {
-    now = now || Date.now();
+    now = now || serverNow();
     var rawLeaves = leafSteps(t);
     if (rawLeaves.length && rawLeaves.every(isSupervisorStep)) return '';
     var leaves = rawLeaves.filter(function (s) { return !isSupervisorStep(s); });
@@ -1495,11 +1520,11 @@
         } else if (overCls) {
           timeCls = /over-big/.test(overCls) ? ' red' : ' amber';
         }
-        var timing = stepTimingHtml(s, now);
+        var timing = cls === 'done' ? '' : stepTimingHtml(s, now);
         html += '<div class="step ' + cls + '"><div class="step-head"><span class="step-title">' + esc(s.title || '') + '</span>' + badge + '</div>';
         if (timing) html += '<div class="step-time' + timeCls + '">' + timing + '</div>';
         if (s.result || s.note || sub) html += '<div class="sub">' + esc(s.result || s.note || sub) + '</div>';
-        html += '<div class="step-meta">' + esc(s.agent || '') + (sub && !s.result && !s.note ? ' · ' + esc(sub) : '') + '</div></div>';
+        html += '<div class="step-meta">' + esc(s.agent || '') + '</div></div>';
       });
       if (Array.isArray(t.history) && t.history.length) {
         html += '<div class="history">';
@@ -1534,7 +1559,8 @@
   }
 
   function renderAll(j) {
-    var now = j.serverTime || Date.now();
+    var snapshotTime = Number(j && j.serverTime) || serverNow();
+    var now = serverNow();
     var s = j.state;
     var tasks = sortTaskList(visibleTasks(s && Array.isArray(s.tasks) ? s.tasks : []).slice());
     var active = tasks.filter(function (t) { return ACTIVE[t.status]; }).length;
@@ -1547,7 +1573,7 @@
     var selected = null;
     if (selectedTaskId) selected = tasks.filter(function (t) { return String(t.id) === String(selectedTaskId); })[0] || null;
     if (!selected) selected = primary;
-    renderOverview(selected, now, j.serverTime, tasks, primary);
+    renderOverview(selected, now, snapshotTime, tasks, primary);
     var listSummary = $('listSummary');
     if (listSummary) listSummary.textContent = tasks.length ? ('共 ' + tasks.length + ' 个 · 进行中 ' + active) : '';
     var list = $('list');
@@ -1565,7 +1591,7 @@
 
   function renderSummaryOnly(j) {
     // 卡片内容未变时只刷新相对时间文字与概览卡实时推进
-    var now = j.serverTime || Date.now();
+    var now = Number.isFinite(Number(j && j.serverTime)) ? Number(j.serverTime) : serverNow();
     var list = $('list');
     if (list && typeof list.querySelectorAll === 'function') {
       list.querySelectorAll('.card').forEach(function (el) {
@@ -1591,7 +1617,7 @@
 
   function tick() {
     if (!data) return;
-    var now = Date.now();
+    var now = serverNow();
     if (failCount > 0) return;
     var ago = data.syncedAt ? rel(data.syncedAt, now) : '';
     setSync('ok', ago ? '已连接 · 数据同步于 ' + ago : '已连接');
@@ -1635,7 +1661,6 @@
         if (!wrap) return;
         if (wrap.notModified) {
           failCount = 0;
-          if (data) data.serverTime = Date.now();
           tick();
           return;
         }
@@ -1696,11 +1721,12 @@
           }
           sortTaskList(merged);
           var nextState = Object.assign({}, prevState, j.meta || {}, { tasks: merged });
+          syncClock(j);
           data = Object.assign({}, data, {
             ok: true,
             rev: typeof j.rev === 'number' ? j.rev : data.rev,
             epoch: j.epoch || stateEpoch,
-            serverTime: j.serverTime || Date.now(),
+            serverTime: Number.isFinite(Number(j.serverTime)) ? Number(j.serverTime) : (data.serverTime || serverNow()),
             syncedAt: j.syncedAt || data.syncedAt,
             lastSeenAt: j.lastSeenAt || data.lastSeenAt || 0,
             user: j.user || data.user,
@@ -1729,11 +1755,12 @@
           if (etag) stateEtag = etag;
           if (typeof j.rev === 'number') stateRev = j.rev;
           if (j.epoch) stateEpoch = String(j.epoch);
+          syncClock(j);
           if (data) {
             data = Object.assign({}, data, {
               rev: typeof j.rev === 'number' ? j.rev : data.rev,
               epoch: data.epoch || j.epoch,
-              serverTime: j.serverTime || Date.now(),
+              serverTime: Number.isFinite(Number(j.serverTime)) ? Number(j.serverTime) : (data.serverTime || serverNow()),
               syncedAt: j.syncedAt || data.syncedAt,
               lastSeenAt: j.lastSeenAt || data.lastSeenAt || 0,
               user: j.user || data.user,
@@ -1748,6 +1775,7 @@
 
         // 3) 全量响应：旧服务端、首次连接或 needFull
         data = j;
+        syncClock(j);
         if (j.epoch && typeof j.rev === 'number') {
           stateRev = j.rev;
           stateEpoch = String(j.epoch);
@@ -1927,7 +1955,7 @@
     var chip = ev.target && ev.target.closest ? ev.target.closest('[data-ov-task]') : null;
     if (!chip) return;
     selectedTaskId = chip.getAttribute('data-ov-task') || '';
-    if (data) renderSummaryOnly({ serverTime: Date.now(), syncedAt: data.syncedAt, user: data.user });
+    if (data) renderSummaryOnly({ serverTime: serverNow(), syncedAt: data.syncedAt, user: data.user });
   });
 
   var list = $('list');
@@ -1972,6 +2000,8 @@
 
   // 供 parity / overview 测试抽取调用（浏览器内不依赖该导出）。
   window.__amMobile = {
+    syncClock: syncClock,
+    serverNow: serverNow,
     isSupervisorStep: isSupervisorStep,
     isSupervisorName: isSupervisorName,
     isSupervisorStepRole: isSupervisorStepRole,
