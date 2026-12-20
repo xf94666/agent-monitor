@@ -13,10 +13,11 @@
 
 硬性要求：
 
-- 只改本仓库文件；未获明确授权不推送、不合并、不直接改 `main` 历史。
+- 只改本仓库文件；主代理完成检查后提交并 push 当前功能分支（有远端时），push 前确认不在 `main`/`master`，不直接改或推送 `main` 历史；子代理不自行提交、推送、合并或发版；合并、发版和版本号变更只在用户明确要求时进行。
 - 运行数据不入库：`tasks/`、`tmp/`、`profile/`、`previews/`、`observations.json`、`heartbeat.json`、`*.log`、`*.png` 已由 `.gitignore` 忽略。
 - 服务入口：`node monitor.mjs`，默认端口 `18741`；窗口启动/聚焦见 `launch-monitor.vbs`、`focus-monitor.ps1`、`打开进度窗口.cmd`。
 - 改界面必须同时做代码测试和真实界面验收：真实浏览器/真实窗口截图核对布局、文案、颜色与状态，无头截图只能辅助。
+- 功能覆盖：新增功能或行为改动必须同步维护功能-测试追踪表（优先使用项目 `verify-<app>/features/` 与 `checklists.md`，没有时先用 `create-verification-skill` 建立），记录功能、入口、验收点、对应测试和覆盖状态；每条功能至少有一条真实行为自动化测试，禁止用静态匹配或占位实现断言冒充覆盖，关键功能删改实现后测试必须失败。
 - 首次使用或换机器后执行 `node scripts/install-git-hooks.mjs` 启用 `.githooks`；`pre-commit` 自动扫描暂存区敏感信息并校验其他 worktree 已合并进当前分支，`pre-push` 再扫描、跑扫描器自检并做同样的收口校验，禁止用 `--no-verify` 绕过。该检查不要求当前分支是 `main`，不影响功能分支和 PR 流程。两个 hook 还会运行 `node scripts/progress.mjs guard --hook --quiet-ok`，当前进度任务未收尾时阻止提交/推送并提示更新进度。
 - 统一进度入口只有 `scripts/progress.mjs`：`start` / `step … --agent` / `add-step <id> "标题" --parent … --agent …` / `heartbeat --run <runId> --step … --agent … --phase … [--status]` / `run --step … --agent … -- <命令>` / `finish` / `current` / `guard`。`scripts/run-with-progress.mjs`、`scripts/progress-update.mjs` 仅保留兼容（Harness hook / 旧脚本转发壳），不再作为日常入口。
 - 禁止手写 `tasks/*.json` 与 `runs/*.json`：子代理需要心跳/进度时只调用 `progress.mjs heartbeat`（单次即可，不要求定时轮询）；长命令用 `progress.mjs run` 包装，由包装器自动定时刷新心跳与任务 mtime。多代理步骤由台账 Owner 用 `add-step --parent/--agent`、`step --agent` 登记，子代理不改台账。
