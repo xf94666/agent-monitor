@@ -1424,7 +1424,7 @@ function buildReminders() {
   return { ok: true, serverTime: Date.now(), currentTaskId: currentTaskId || null, count: reminders.length, reminders };
 }
 
-// ── 豆包工作 Hooks 活动上报 ──────────────────────────────────────
+// ── Hooks 活动上报（豆包工作 / Trae） ────────────────────────────
 // 只把活动写入现有 runs/<taskId>/<runId>.json 心跳，复用“台账 mtime + runs 心跳”综合检测；
 // 不新建/修改 tasks/*.json，不读取或回显 prompt / tool_input / tool_response / last_assistant_message。
 const HOOK_EVENTS = new Set(['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop']);
@@ -1435,9 +1435,39 @@ const HOOK_STRING_LIMITS = {
 };
 const HOOK_EVENT_MAP = {
   UserPromptSubmit: { phase: '豆包工作 · 接收任务', progress: '收到新输入', status: 'running' },
-  PreToolUse: { phase: '豆包工作 · 调用工具', progress: '调用工具', status: 'running' },
-  PostToolUse: { phase: '豆包工作 · 工具完成', progress: '工具已完成', status: 'running' },
+  PreToolUse: { phase: '豆包工作 · 调用工具', progress: '调用工具', toolProgress: '调用 {tool}', status: 'running' },
+  PostToolUse: { phase: '豆包工作 · 工具完成', progress: '工具已完成', toolProgress: '{tool} 已完成', status: 'running' },
   Stop: { phase: '豆包工作 · 本轮结束', progress: '本轮结束', status: 'done' },
+};
+// Trae CN 原生 Hooks：只认任务/会话/工作目录/工具名，其余字段（prompt、tool_input 等）不读取。
+const TRAE_HOOK_STRING_LIMITS = { cwd: 512, tool_name: 120 };
+const TRAE_HOOK_EVENT_MAP = {
+  UserPromptSubmit: { phase: 'Trae · 接收任务', progress: '收到新输入', status: 'running' },
+  PreToolUse: { phase: 'Trae · 调用工具', progress: '调用工具', toolProgress: '调用 {tool}', status: 'running' },
+  PostToolUse: { phase: 'Trae · 工具完成', progress: '工具已完成', toolProgress: '{tool} 已完成', status: 'running' },
+  Stop: { phase: 'Trae · 本轮结束', progress: '本轮结束', status: 'done' },
+};
+const HOOK_SOURCES = {
+  'doubao-work': {
+    source: 'doubao-work',
+    agent: '豆包工作',
+    role: 'doubao-work',
+    runPrefix: 'doubao-work-',
+    switchPhase: '豆包工作 · 会话已切换',
+    eventMap: HOOK_EVENT_MAP,
+    stringLimits: HOOK_STRING_LIMITS,
+    workspaceRootsFallback: false,
+  },
+  trae: {
+    source: 'trae',
+    agent: 'Trae',
+    role: 'trae',
+    runPrefix: 'trae-',
+    switchPhase: 'Trae · 会话已切换',
+    eventMap: TRAE_HOOK_EVENT_MAP,
+    stringLimits: TRAE_HOOK_STRING_LIMITS,
+    workspaceRootsFallback: true,
+  },
 };
 
 function readHookPointer() {
@@ -1476,7 +1506,7 @@ function hookSameOrSubdir(parentDir, childDir) {
   return c === p || c.startsWith(p + path.sep);
 }
 
-function matchDoubaoWorkTask(tasks, pointer, { taskIdArg, sessionId, cwd }) {
+function matchHookTask(tasks, pointer, { taskIdArg, sessionId, cwd }) {
   const alive = tasks.filter((t) => !hookIsTerminated(t));
   // 1. task_id 精确匹配（必须是现有任务 id）
   if (taskIdArg) {
@@ -1517,8 +1547,8 @@ function matchDoubaoWorkTask(tasks, pointer, { taskIdArg, sessionId, cwd }) {
   return null;
 }
 
-function hookRunId(sessionId) {
-  return 'doubao-work-' + crypto.createHash('sha1').update(sessionId).digest('hex').slice(0, 12);
+function hookRunId(sessionId, runPrefix) {
+  return runPrefix + crypto.createHash('sha1').update(sessionId).digest('hex').slice(0, 12);
 }
 
 function doingStepId(task) {
@@ -1526,7 +1556,7 @@ function doingStepId(task) {
   return doing ? doing.id : '';
 }
 
-function writeHookRunRecord(task, runId, { phase, progress, status, stepId }) {
+function writeHookRunRecord(task, runId, { agent, role, phase, progress, status, stepId }) {
   const dir = path.join(DATA_DIR, 'runs', task.id);
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${runId}.json`);
@@ -1534,8 +1564,8 @@ function writeHookRunRecord(task, runId, { phase, progress, status, stepId }) {
     taskId: task.id,
     runId,
     stepId: stepId || '',
-    agent: '豆包工作',
-    role: 'doubao-work',
+    agent,
+    role,
     phase,
     progress,
     status,
@@ -1550,7 +1580,8 @@ function writeHookRunRecord(task, runId, { phase, progress, status, stepId }) {
 
 // 会话切换防残留：同一 session 的旧活跃 run 若挂在其他任务下，置为 done。
 // stopAll 为 true（Stop 事件）时，该 runId 在所有任务下都置 done。
-function closeStaleHookRuns(runId, keepTaskId, stopAll) {
+// runPrefix 限定只处理本源（豆包工作 / Trae）的心跳文件，closePhase 为关闭时的相位文案。
+function closeStaleHookRuns(runId, keepTaskId, stopAll, { runPrefix, closePhase }) {
   const runsRoot = path.join(DATA_DIR, 'runs');
   let taskDirs;
   try { taskDirs = fs.readdirSync(runsRoot); } catch (e) { return; }
@@ -1560,17 +1591,81 @@ function closeStaleHookRuns(runId, keepTaskId, stopAll) {
     try { st = fs.statSync(taskDirPath); } catch (e) { continue; }
     if (!st.isDirectory()) continue;
     const file = path.join(taskDirPath, `${runId}.json`);
+    if (!path.basename(file).startsWith(runPrefix)) continue;
     let prev;
     try { prev = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { continue; }
     if (!prev || typeof prev !== 'object') continue;
     if (!stopAll && taskDir === keepTaskId) continue;
     const prevStatus = String(prev.status || 'running').toLowerCase();
     if (RUN_DONE_STATUSES.has(prevStatus)) continue;
-    const record = { ...prev, status: 'done', phase: '豆包工作 · 会话已切换', progress: '' };
+    const record = { ...prev, status: 'done', phase: closePhase, progress: '' };
     const tmp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(record, null, 2) + '\n', 'utf8');
     fs.renameSync(tmp, file);
   }
+}
+
+// Hooks 端点主体：豆包工作与 Trae 共用，差异全部通过 cfg（HOOK_SOURCES 常量）传入。
+function handleHookRequest(req, res, cfg) {
+  if (req.method !== 'POST') {
+    res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok: false, error: 'method not allowed' }));
+    return;
+  }
+  let raw = '';
+  let size = 0;
+  let tooLarge = false;
+  req.on('data', (chunk) => {
+    size += chunk.length;
+    if (size <= HOOK_MAX_BODY) raw += chunk.toString('utf8');
+    else tooLarge = true;
+  });
+  req.on('end', () => {
+    const sendJson = (code, obj) => {
+      res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(obj));
+    };
+    try {
+      if (tooLarge) return sendJson(400, { ok: false, error: 'payload too large' });
+      let body;
+      try { body = JSON.parse(raw || '{}'); } catch (e) { return sendJson(400, { ok: false, error: 'bad json' }); }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return sendJson(400, { ok: false, error: 'bad json' });
+
+      const event = String(body.event || body.hook_event_name || '').trim();
+      if (!HOOK_EVENTS.has(event)) return sendJson(400, { ok: false, error: 'invalid event' });
+      const sessionId = String(body.session_id == null ? '' : body.session_id).trim();
+      if (!sessionId || sessionId.length > 200) return sendJson(400, { ok: false, error: 'invalid session_id' });
+
+      // 仅提取白名单字符串字段；prompt / tool_input / tool_response / last_assistant_message 等敏感字段一律不读取。
+      const fields = {};
+      for (const [key, limit] of Object.entries(cfg.stringLimits)) {
+        fields[key] = hookCleanStr(body[key], limit);
+      }
+      if (!fields.cwd && cfg.workspaceRootsFallback) {
+        const roots = Array.isArray(body.workspace_roots) ? body.workspace_roots : [];
+        if (typeof roots[0] === 'string') fields.cwd = hookCleanStr(roots[0], 512);
+      }
+      const taskIdArg = typeof body.task_id === 'string' ? body.task_id.trim().slice(0, 200) : '';
+
+      const data = readTasks();
+      const pointer = readHookPointer();
+      const matched = matchHookTask(data.tasks, pointer, { taskIdArg, sessionId, cwd: fields.cwd });
+      if (!matched) {
+        return sendJson(200, { ok: true, source: cfg.source, event, matched: false });
+      }
+      const runId = hookRunId(sessionId, cfg.runPrefix);
+      const isStop = event === 'Stop';
+      closeStaleHookRuns(runId, matched.id, isStop, { runPrefix: cfg.runPrefix, closePhase: cfg.switchPhase });
+      const map = cfg.eventMap[event];
+      const progress = fields.tool_name && map.toolProgress ? map.toolProgress.replace('{tool}', fields.tool_name) : map.progress;
+      writeHookRunRecord(matched, runId, {
+        agent: cfg.agent, role: cfg.role, phase: map.phase, progress, status: map.status, stepId: doingStepId(matched),
+      });
+      return sendJson(200, { ok: true, source: cfg.source, event, matched: true, taskId: matched.id, runId, status: map.status });
+    } catch (e) {
+      return sendJson(500, { ok: false, error: 'internal error' });
+    }
+  });
 }
 
 function startServer(port) {
@@ -1646,63 +1741,9 @@ function startServer(port) {
       });
       return;
     }
-    // 豆包工作 Hooks 活动上报：只写 runs 心跳，不改动任务台账。
-    if (url.pathname === '/api/hooks/doubao-work') {
-      if (req.method !== 'POST') {
-        res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({ ok: false, error: 'method not allowed' }));
-        return;
-      }
-      let raw = '';
-      let size = 0;
-      let tooLarge = false;
-      req.on('data', (chunk) => {
-        size += chunk.length;
-        if (size <= HOOK_MAX_BODY) raw += chunk.toString('utf8');
-        else tooLarge = true;
-      });
-      req.on('end', () => {
-        const sendJson = (code, obj) => {
-          res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-          res.end(JSON.stringify(obj));
-        };
-        try {
-          if (tooLarge) return sendJson(400, { ok: false, error: 'payload too large' });
-          let body;
-          try { body = JSON.parse(raw || '{}'); } catch (e) { return sendJson(400, { ok: false, error: 'bad json' }); }
-          if (!body || typeof body !== 'object' || Array.isArray(body)) return sendJson(400, { ok: false, error: 'bad json' });
-
-          const event = String(body.event || body.hook_event_name || '').trim();
-          if (!HOOK_EVENTS.has(event)) return sendJson(400, { ok: false, error: 'invalid event' });
-          const sessionId = String(body.session_id == null ? '' : body.session_id).trim();
-          if (!sessionId || sessionId.length > 200) return sendJson(400, { ok: false, error: 'invalid session_id' });
-
-          // 仅提取白名单字符串字段；prompt / tool_input / tool_response / last_assistant_message 等敏感字段一律不读取。
-          const fields = {};
-          for (const [key, limit] of Object.entries(HOOK_STRING_LIMITS)) {
-            fields[key] = hookCleanStr(body[key], limit);
-          }
-          const taskIdArg = typeof body.task_id === 'string' ? body.task_id.trim().slice(0, 200) : '';
-
-          const data = readTasks();
-          const pointer = readHookPointer();
-          const matched = matchDoubaoWorkTask(data.tasks, pointer, { taskIdArg, sessionId, cwd: fields.cwd });
-          if (!matched) {
-            return sendJson(200, { ok: true, source: 'doubao-work', event, matched: false });
-          }
-          const runId = hookRunId(sessionId);
-          const isStop = event === 'Stop';
-          closeStaleHookRuns(runId, matched.id, isStop);
-          const map = HOOK_EVENT_MAP[event];
-          let progress = map.progress;
-          if (event === 'PreToolUse') progress = fields.tool_name ? `调用 ${fields.tool_name}` : '调用工具';
-          if (event === 'PostToolUse') progress = fields.tool_name ? `${fields.tool_name} 已完成` : '工具已完成';
-          writeHookRunRecord(matched, runId, { phase: map.phase, progress, status: map.status, stepId: doingStepId(matched) });
-          return sendJson(200, { ok: true, source: 'doubao-work', event, matched: true, taskId: matched.id, runId, status: map.status });
-        } catch (e) {
-          return sendJson(500, { ok: false, error: 'internal error' });
-        }
-      });
+    // Hooks 活动上报（豆包工作 / Trae）：只写 runs 心跳，不改动任务台账。
+    if (url.pathname === '/api/hooks/doubao-work' || url.pathname === '/api/hooks/trae') {
+      handleHookRequest(req, res, url.pathname === '/api/hooks/trae' ? HOOK_SOURCES.trae : HOOK_SOURCES['doubao-work']);
       return;
     }
     if (url.pathname === '/api/reminders') {
