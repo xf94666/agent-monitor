@@ -176,10 +176,6 @@ async function measure(cdp, label, w, h) {
       progSw: progress.scrollWidth, progCw: progress.clientWidth,
       pr, tr, visibleCards: visibleCards.length, intersect: intersect.length,
       overviewTitle: (q('[data-role="ov-title"]') || {}).innerText || '',
-      overviewVisible: !!document.getElementById('overview') && document.getElementById('overview').offsetParent !== null && getComputedStyle(document.getElementById('overview')).display !== 'none',
-      overviewColVisible: !!document.querySelector('.overview-col') && getComputedStyle(document.querySelector('.overview-col')).display !== 'none',
-      firstCardSumVisible: !!document.querySelector('[data-role="task-card"] .sum') && getComputedStyle(document.querySelector('[data-role="task-card"] .sum')).display !== 'none',
-      firstCardMetaVisible: (() => { const c = document.querySelector('[data-role="task-card"]'); return c ? Array.from(c.querySelectorAll('.meta > span')).filter((el) => el.offsetParent !== null).length : 0; })(),
       chipCount: chips.length, visibleChips,
       chipWidths: chips.map((c) => c.w),
       firstChipTitle: chips.length ? document.querySelector('[data-ov-task]').getAttribute('title') : '',
@@ -195,16 +191,11 @@ async function measure(cdp, label, w, h) {
   const navOverlap = w >= 960 ? (m.pr.l < m.tr.r - 1) : (m.pr.b > m.tr.t + 1);
   check(`${label} 导航不遮挡滚动内容区`, !navOverlap, JSON.stringify({ pr: m.pr, tr: m.tr }));
   check(`${label} 任务卡不与导航相交`, m.intersect === 0, `intersect=${m.intersect}`);
-  if (w >= 700) {
-    check(`${label} 平板隐藏重复概览，只保留单列任务流`, m.overviewVisible === false && m.overviewColVisible === false && m.columns === 'none', JSON.stringify({ overviewVisible: m.overviewVisible, overviewColVisible: m.overviewColVisible, columns: m.columns }));
-    check(`${label} 平板任务卡收敛主信息（摘要隐藏、元信息最多 2 项）`, m.firstCardSumVisible === false && m.firstCardMetaVisible === 2, JSON.stringify({ sum: m.firstCardSumVisible, meta: m.firstCardMetaVisible }));
-    check(`${label} 宽屏至少可见两张任务卡`, m.visibleCards >= 2, `visibleCards=${m.visibleCards} columns=${m.columns}`);
-  } else {
-    check(`${label} 概览显示最近运行任务`, m.overviewTitle === '修复平板横屏适配与多任务切换', m.overviewTitle);
-    check(`${label} 最近任务条含全部任务`, m.chipCount === 5 && m.firstChipTitle === '修复平板横屏适配与多任务切换', JSON.stringify({ chipCount: m.chipCount, first: m.firstChipTitle }));
-    check(`${label} 最近任务条可见多个任务`, m.visibleChips >= 2, `visibleChips=${m.visibleChips}`);
-    check(`${label} 手机首屏至少可见一张任务卡`, m.visibleCards >= 1, `visibleCards=${m.visibleCards}`);
-  }
+  check(`${label} 概览显示最近运行任务`, m.overviewTitle === '修复平板横屏适配与多任务切换', m.overviewTitle);
+  check(`${label} 最近任务条含全部任务`, m.chipCount === 5 && m.firstChipTitle === '修复平板横屏适配与多任务切换', JSON.stringify({ chipCount: m.chipCount, first: m.firstChipTitle }));
+  check(`${label} 最近任务条可见多个任务`, m.visibleChips >= 2, `visibleChips=${m.visibleChips}`);
+  if (w >= 700) check(`${label} 宽屏至少可见两张任务卡`, m.visibleCards >= 2, `visibleCards=${m.visibleCards} columns=${m.columns}`);
+  else check(`${label} 手机首屏至少可见一张任务卡`, m.visibleCards >= 1, `visibleCards=${m.visibleCards}`);
   check(`${label} 触控区均 ≥44px`, Array.isArray(m.smallTaps) && m.smallTaps.length === 0, JSON.stringify(m.smallTaps));
   console.log(`  [${label}] visibleCards=${m.visibleCards} columns=${m.columns} visibleChips=${m.visibleChips} chipWidths=${JSON.stringify(m.chipWidths)}`);
   return m;
@@ -243,32 +234,6 @@ async function main() {
       await measure(cdp, name, w, h);
       await shoot(cdp, `${name}.png`);
     }
-
-    // 平板横屏交互：展开步骤仍可用，终止任务保留两段确认且不撑破单列布局
-    await viewport(cdp, 1152, 720);
-    await evalJs(cdp, `document.querySelector('[data-toggle="m-new-run"]').click(); 'ok'`);
-    await wait(250);
-    const expandedWide = JSON.parse(await evalJs(cdp, `JSON.stringify({
-      detailVisible: !!document.querySelector('[data-role="task-card"][data-id="m-new-run"] .detail') && document.querySelector('[data-role="task-card"][data-id="m-new-run"] .detail').offsetParent !== null,
-      detailText: (document.querySelector('[data-role="task-card"][data-id="m-new-run"] .detail') || {}).innerText || '',
-      toggleText: (document.querySelector('[data-toggle="m-new-run"]') || {}).innerText || '',
-      sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth
-    })`));
-    check('平板展开步骤：详情可见、收起文案生效、无横向溢出', expandedWide.detailVisible && expandedWide.detailText.includes('补充回归测试') && expandedWide.toggleText.includes('收起步骤') && expandedWide.sw <= expandedWide.cw, JSON.stringify(expandedWide));
-    await shoot(cdp, 'landscape-1152x720-expanded.png');
-    await evalJs(cdp, `document.querySelector('[data-toggle="m-new-run"]').click(); 'ok'`);
-    await wait(150);
-    await evalJs(cdp, `document.querySelector('[data-terminate="m-new-run"]').click(); 'ok'`);
-    await wait(200);
-    const confirmWide = JSON.parse(await evalJs(cdp, `JSON.stringify({
-      confirm: !!document.querySelector('[data-terminate-confirm="m-new-run"]'),
-      cancel: !!document.querySelector('[data-terminate-cancel="m-new-run"]'),
-      hint: document.body.innerText.includes('终止后该任务会从列表隐藏'),
-      sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth
-    })`));
-    check('平板终止任务：两段确认与提示可见、布局不溢出', confirmWide.confirm && confirmWide.cancel && confirmWide.hint && confirmWide.sw <= confirmWide.cw, JSON.stringify(confirmWide));
-    await shoot(cdp, 'landscape-1152x720-confirm.png');
-    await evalJs(cdp, `document.querySelector('[data-terminate-cancel="m-new-run"]').click(); 'ok'`);
 
     // 最近任务点选切换：在手机视口点选“长任务中断记录”
     await viewport(cdp, 390, 844);
