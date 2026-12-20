@@ -10,9 +10,19 @@ import { execFileSync, spawnSync } from 'node:child_process';
 const modeArg = process.argv.slice(2).find((a) => a.startsWith('--mode='));
 const mode = modeArg ? modeArg.slice('--mode='.length) : 'pre-commit';
 const root = process.cwd();
+const rootNormForEnv = normalizePath(root);
 
 function runGit(args, cwd = root) {
-  return spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const env = { ...process.env };
+  // Git 在 pre-commit hook 里会注入当前仓库的 GIT_INDEX_FILE/GIT_DIR；检查其他 worktree 时必须隔离，否则会把当前索引误套到别的 worktree 上。
+  if (normalizePath(cwd) !== rootNormForEnv) {
+    delete env.GIT_DIR;
+    delete env.GIT_WORK_TREE;
+    delete env.GIT_INDEX_FILE;
+    delete env.GIT_PREFIX;
+    delete env.GIT_COMMON_DIR;
+  }
+  return spawnSync('git', args, { cwd, encoding: 'utf8', env });
 }
 
 function gitText(args, cwd = root) {
