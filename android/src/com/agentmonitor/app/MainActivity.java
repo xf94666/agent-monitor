@@ -2,12 +2,14 @@ package com.agentmonitor.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -15,6 +17,10 @@ import android.net.http.SslCertificate;
 import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -42,11 +48,16 @@ import android.widget.Toast;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import javax.net.ssl.HttpsURLConnection;
 
 /**
  * Agent 进度 WebView 壳：
@@ -60,6 +71,16 @@ public class MainActivity extends Activity {
     private static final String PREFS_NAME = "agent_monitor_prefs";
     private static final String KEY_SERVER_URL = "server_url";
     private static final String KEY_AUTO_UPDATE = "auto_update";
+    private static final String KEY_LAST_AUTO_CHECK = "update_last_auto_check";
+    private static final String KEY_PENDING_DOWNLOAD_ID = "update_pending_download_id";
+    private static final String KEY_PENDING_DOWNLOAD_VERSION = "update_pending_download_version";
+    private static final String UPDATE_APK_MIME = "application/vnd.android.package-archive";
+    private static final String UPDATE_USER_AGENT = "agent-monitor-android";
+    private static final String UPDATE_ACCEPT = "application/vnd.github+json";
+    private static final int UPDATE_CONNECT_TIMEOUT_MS = 8000;
+    private static final int UPDATE_READ_TIMEOUT_MS = 8000;
+    private static final int UPDATE_MAX_RESPONSE_BYTES = 512 * 1024;
+    private static final long UPDATE_POLL_INTERVAL_MS = 600L;
     private static final String AUTH_CALLBACK_SCHEME = "agentmonitor";
     private static final String AUTH_CALLBACK_HOST = "auth";
     private static final String AUTH_CALLBACK_PATH = "/callback";
@@ -79,6 +100,15 @@ public class MainActivity extends Activity {
     private boolean sslMismatch;
     /** 早于页面加载完成到达的授权回调 URL，onPageFinished 后投递。 */
     private String pendingAuthCallbackUrl;
+    /** 更新链路状态：检查中/下载轮询/待授权后安装。所有字段只在主线程读写。 */
+    private boolean updateCheckInFlight;
+    private boolean updateDownloadPolling;
+    private long updateDownloadId = -1L;
+    private String updateDownloadVersion = "";
+    private String pendingInstallUri;
+    private String pendingInstallVersion = "";
+    private boolean installPermissionRequested;
+    private Handler updateHandler;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -253,6 +283,10 @@ public class MainActivity extends Activity {
         } else {
             showConfigView();
         }
+
+        updateHandler = new Handler(Looper.getMainLooper());
+        restorePendingDownload();
+        scheduleAutoUpdateCheck();
     }
 
     @Override
@@ -696,33 +730,392 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void checkUpdate() {
             runOnUiThread(new Runnable() {
-                @Override public void run() { performUpdateCheck(); }
+                @Override public void run() { performUpdateCheck(true); }
             });
         }
     }
 
-    /**
-     * 执行更新检查：读取当前版本与远端最新版本（扩展点，当前默认无更新源），
-     * 版本比对后以 Toast 提示并把结果回调给页面 JS。
-     */
-    private void performUpdateCheck() {
-        String currentVersion = getCurrentVersionName();
-        String latest = fetchLatestVersion();
-        boolean available = latest != null && compareVersions(latest, currentVersion) > 0;
-        String message = available
-                ? "发现新版本 v" + latest + "（当前 v" + currentVersion + "）"
-                : "当前已是最新版本 v" + currentVersion;
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
-        dispatchUpdateCheckResult(available ? "available" : "latest",
-                currentVersion, available ? latest : currentVersion, message, available);
+    private boolean autoUpdateEnabled() {
+        return prefs().getBoolean(KEY_AUTO_UPDATE, true);
+    }
+
+    /** App 启动后自动检查更新：开启自动更新且距上次检查超过 6 小时才发起。 */
+    private void scheduleAutoUpdateCheck() {
+        long now = System.currentTimeMillis();
+        long last = prefs().getLong(KEY_LAST_AUTO_CHECK, 0L);
+        if (!UpdateLogic.shouldAutoCheck(autoUpdateEnabled(), last, now)) return;
+        prefs().edit().putLong(KEY_LAST_AUTO_CHECK, now).apply();
+        if (updateHandler != null) {
+            updateHandler.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (isFinishing() || isDestroyed()) return;
+                    performUpdateCheck(false);
+                }
+            }, 1200L);
+        } else {
+            performUpdateCheck(false);
+        }
     }
 
     /**
-     * 预留远端更新源接入点：未来可替换为读取远端 HTTPS 版本清单并返回最新版本号；
-     * 当前不写死任何真实域名/外链，默认返回 null（视为无可用更新）。
+     * 执行更新检查：后台线程请求 GitHub Releases latest，UI 线程比对版本、
+     * Toast 提示并回调页面。自动更新开启时发现新版本会下载并提示安装。
      */
-    private String fetchLatestVersion() {
-        return null;
+    private void performUpdateCheck(final boolean userInitiated) {
+        if (updateCheckInFlight) {
+            if (userInitiated) {
+                Toast.makeText(this, "正在检查更新，请稍候", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+        updateCheckInFlight = true;
+        final String currentVersion = getCurrentVersionName();
+        new Thread(new Runnable() {
+            @Override public void run() {
+                UpdateLogic.ReleaseInfo release = null;
+                String error = "检查更新失败，请稍后重试";
+                try {
+                    release = fetchLatestRelease();
+                    if (release == null) error = "检查更新失败：更新信息无效";
+                } catch (IOException e) {
+                    error = "检查更新失败，请检查网络后重试";
+                } catch (Exception e) {
+                    error = "检查更新失败，请稍后重试";
+                }
+                final UpdateLogic.ReleaseInfo result = release;
+                final String failure = error;
+                final UpdateLogic.CheckDecision failureDecision =
+                        UpdateLogic.decideCheck(userInitiated, false, currentVersion, null, failure);
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        updateCheckInFlight = false;
+                        if (isFinishing() || isDestroyed()) return;
+                        if (result == null) {
+                            applyCheckDecision(failureDecision, null, currentVersion);
+                            return;
+                        }
+                        UpdateLogic.CheckDecision decision = UpdateLogic.decideCheck(
+                                userInitiated, autoUpdateEnabled(), currentVersion,
+                                result.version, null);
+                        applyCheckDecision(decision, result, currentVersion);
+                    }
+                });
+            }
+        }, "agent-monitor-update-check").start();
+    }
+
+    /** 执行检查决策：Toast/页面回调；需要下载时进入 DownloadManager 流程。 */
+    private void applyCheckDecision(UpdateLogic.CheckDecision decision,
+            UpdateLogic.ReleaseInfo release, String currentVersion) {
+        if (decision == null || decision.action == UpdateLogic.ACTION_NONE) return;
+        if (decision.action == UpdateLogic.ACTION_DOWNLOAD && release != null) {
+            startUpdateDownload(release, currentVersion, decision.message);
+            return;
+        }
+        Toast.makeText(this, decision.message, Toast.LENGTH_SHORT).show();
+        dispatchUpdateCheckResult(decision.status, currentVersion, decision.latestVersion,
+                decision.message, decision.available);
+    }
+
+    /** 后台请求 GitHub Releases API 并解析最新版本与 APK 附件地址。 */
+    private UpdateLogic.ReleaseInfo fetchLatestRelease() throws IOException {
+        HttpsURLConnection conn = null;
+        try {
+            URL url = new URL(UpdateLogic.UPDATE_API_URL);
+            conn = (HttpsURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(UPDATE_CONNECT_TIMEOUT_MS);
+            conn.setReadTimeout(UPDATE_READ_TIMEOUT_MS);
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestProperty("Accept", UPDATE_ACCEPT);
+            conn.setRequestProperty("User-Agent", UPDATE_USER_AGENT);
+            int code = conn.getResponseCode();
+            if (code != HttpURLConnection.HTTP_OK) {
+                throw new IOException("HTTP " + code);
+            }
+            InputStream in = null;
+            try {
+                in = conn.getInputStream();
+                return UpdateLogic.parseLatestRelease(readResponseUtf8(in));
+            } finally {
+                if (in != null) {
+                    try { in.close(); } catch (IOException ignored) {}
+                }
+            }
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static String readResponseUtf8(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int total = 0;
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            total += n;
+            if (total > UPDATE_MAX_RESPONSE_BYTES) {
+                throw new IOException("response too large");
+            }
+            out.write(buf, 0, n);
+        }
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * 用系统 DownloadManager 下载 APK 到应用专属下载目录；已有同一版本下载时
+     * 复用进行中的任务或直接安装已下载文件。
+     */
+    private void startUpdateDownload(final UpdateLogic.ReleaseInfo release,
+            final String currentVersion, final String initialMessage) {
+        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        if (dm == null) {
+            String message = "当前设备不支持自动下载，请稍后重试";
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            dispatchUpdateCheckResult("error", currentVersion, release.version, message, true);
+            return;
+        }
+        if (updateDownloadId > 0) {
+            int status = queryDownloadStatus(dm, updateDownloadId);
+            if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                long id = updateDownloadId;
+                String version = updateDownloadVersion;
+                clearPendingDownload();
+                Uri apkUri = dm.getUriForDownloadedFile(id);
+                if (apkUri != null) {
+                    requestInstall(apkUri, version, currentVersion);
+                    return;
+                }
+            } else if (status == DownloadManager.STATUS_RUNNING
+                    || status == DownloadManager.STATUS_PENDING
+                    || status == DownloadManager.STATUS_PAUSED) {
+                String message = "新版本 v" + release.version + " 正在下载…";
+                Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+                dispatchUpdateCheckResult("downloading", currentVersion, release.version,
+                        message, true);
+                scheduleDownloadPoll();
+                return;
+            } else {
+                clearPendingDownload();
+            }
+        }
+        String fileName = "agent-monitor-" + release.version + ".apk";
+        File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        if (dir == null) {
+            String message = "更新下载目录不可用，请稍后重试";
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            dispatchUpdateCheckResult("error", currentVersion, release.version, message, true);
+            return;
+        }
+        File target = new File(dir, fileName);
+        if (target.exists()) {
+            // 清理同版本旧残留，避免 DownloadManager 目标文件冲突。
+            if (!target.delete()) {
+                // 删除失败不阻断，DownloadManager 会覆盖或返回失败供重试。
+            }
+        }
+        try {
+            DownloadManager.Request request = new DownloadManager.Request(
+                    Uri.parse(release.apkUrl));
+            request.setTitle("Agent 进度 v" + release.version);
+            request.setDescription("正在下载新版本");
+            request.setMimeType(UPDATE_APK_MIME);
+            request.setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            request.setAllowedOverMetered(true);
+            request.setAllowedOverRoaming(false);
+            request.setDestinationInExternalFilesDir(MainActivity.this,
+                    Environment.DIRECTORY_DOWNLOADS, fileName);
+            long id = dm.enqueue(request);
+            if (id <= 0) throw new IOException("enqueue failed");
+            updateDownloadId = id;
+            updateDownloadVersion = release.version;
+            prefs().edit()
+                    .putLong(KEY_PENDING_DOWNLOAD_ID, id)
+                    .putString(KEY_PENDING_DOWNLOAD_VERSION, release.version)
+                    .apply();
+            String message = initialMessage == null || initialMessage.isEmpty()
+                    ? "发现新版本 v" + release.version + "，正在下载…" : initialMessage;
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            dispatchUpdateCheckResult("downloading", currentVersion, release.version, message, true);
+            scheduleDownloadPoll();
+        } catch (Exception e) {
+            String message = "更新下载启动失败，请稍后重试";
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            dispatchUpdateCheckResult("error", currentVersion, release.version, message, true);
+        }
+    }
+
+    /** App 重启后接续未完成的下载：已完成则直接走安装，否则继续轮询。 */
+    private void restorePendingDownload() {
+        long id = prefs().getLong(KEY_PENDING_DOWNLOAD_ID, -1L);
+        if (id <= 0) return;
+        updateDownloadId = id;
+        updateDownloadVersion = prefs().getString(KEY_PENDING_DOWNLOAD_VERSION, "");
+        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        if (dm == null) {
+            clearPendingDownload();
+            return;
+        }
+        int status = queryDownloadStatus(dm, id);
+        if (status == DownloadManager.STATUS_RUNNING
+                || status == DownloadManager.STATUS_PENDING
+                || status == DownloadManager.STATUS_PAUSED) {
+            scheduleDownloadPoll();
+        } else if (status == DownloadManager.STATUS_SUCCESSFUL) {
+            long doneId = updateDownloadId;
+            String version = updateDownloadVersion;
+            clearPendingDownload();
+            Uri apkUri = dm.getUriForDownloadedFile(doneId);
+            if (apkUri != null) requestInstall(apkUri, version, getCurrentVersionName());
+        } else {
+            clearPendingDownload();
+        }
+    }
+
+    private int queryDownloadStatus(DownloadManager dm, long id) {
+        Cursor c = null;
+        try {
+            c = dm.query(new DownloadManager.Query().setFilterById(id));
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(DownloadManager.COLUMN_STATUS);
+                if (idx >= 0) return c.getInt(idx);
+            }
+            return -1;
+        } catch (Exception e) {
+            return -1;
+        } finally {
+            if (c != null) {
+                try { c.close(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private void scheduleDownloadPoll() {
+        if (updateDownloadPolling || updateHandler == null || updateDownloadId <= 0) return;
+        updateDownloadPolling = true;
+        updateHandler.postDelayed(new Runnable() {
+            @Override public void run() { pollDownloadStatus(); }
+        }, UPDATE_POLL_INTERVAL_MS);
+    }
+
+    /** 轮询下载状态：完成后拉起安装；失败则回调错误并清理状态。 */
+    private void pollDownloadStatus() {
+        updateDownloadPolling = false;
+        long id = updateDownloadId;
+        if (id <= 0) return;
+        if (isFinishing() || isDestroyed()) return;
+        DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        if (dm == null) {
+            clearPendingDownload();
+            return;
+        }
+        int status = queryDownloadStatus(dm, id);
+        String version = updateDownloadVersion;
+        if (status == DownloadManager.STATUS_SUCCESSFUL) {
+            clearPendingDownload();
+            Uri apkUri = dm.getUriForDownloadedFile(id);
+            if (apkUri == null) {
+                String message = "更新安装包读取失败，请稍后重试";
+                Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+                dispatchUpdateCheckResult("error", getCurrentVersionName(), version, message, true);
+                return;
+            }
+            requestInstall(apkUri, version, getCurrentVersionName());
+            return;
+        }
+        if (status == DownloadManager.STATUS_FAILED || status < 0) {
+            clearPendingDownload();
+            String message = "新版本下载失败，请稍后重试";
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            dispatchUpdateCheckResult("error", getCurrentVersionName(), version, message, true);
+            return;
+        }
+        scheduleDownloadPoll();
+    }
+
+    private void clearPendingDownload() {
+        updateDownloadId = -1L;
+        updateDownloadVersion = "";
+        updateDownloadPolling = false;
+        prefs().edit()
+                .remove(KEY_PENDING_DOWNLOAD_ID)
+                .remove(KEY_PENDING_DOWNLOAD_VERSION)
+                .apply();
+    }
+
+    /** 拉起系统安装器；Android 8+ 未授权「安装未知应用」时先引导到系统授权页。 */
+    private void requestInstall(Uri apkUri, String version, String currentVersion) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            pendingInstallUri = apkUri.toString();
+            pendingInstallVersion = version;
+            String message = "请在系统设置中允许本应用安装未知应用，返回后继续安装 v" + version;
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+            dispatchUpdateCheckResult("permission", currentVersion, version, message, true);
+            try {
+                installPermissionRequested = true;
+                Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(intent);
+            } catch (Exception e) {
+                installPermissionRequested = false;
+                pendingInstallUri = null;
+                pendingInstallVersion = "";
+                String fail = "无法打开安装权限设置，请手动允许安装未知应用";
+                Toast.makeText(this, fail, Toast.LENGTH_LONG).show();
+                dispatchUpdateCheckResult("error", currentVersion, version, fail, true);
+            }
+            return;
+        }
+        launchInstaller(apkUri, version, currentVersion);
+    }
+
+    private boolean launchInstaller(Uri apkUri, String version, String currentVersion) {
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(apkUri, UPDATE_APK_MIME);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+            String message = "正在安装新版本 v" + version;
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            dispatchUpdateCheckResult("installing", currentVersion, version, message, true);
+            return true;
+        } catch (ActivityNotFoundException e) {
+            String message = "未找到可用的安装程序，请稍后重试";
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            dispatchUpdateCheckResult("error", currentVersion, version, message, true);
+            return false;
+        } catch (Exception e) {
+            String message = "无法启动安装，请稍后重试";
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            dispatchUpdateCheckResult("error", currentVersion, version, message, true);
+            return false;
+        }
+    }
+
+    /** 从系统授权页返回后：已授权则继续安装，未授权则取消并提示。 */
+    private void resumePendingInstall() {
+        if (pendingInstallUri == null || isFinishing() || isDestroyed()) return;
+        if (!installPermissionRequested) return;
+        installPermissionRequested = false;
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            String version = pendingInstallVersion;
+            pendingInstallUri = null;
+            pendingInstallVersion = "";
+            String message = "未允许安装未知应用，已取消安装新版本 v" + version;
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            dispatchUpdateCheckResult("permission", getCurrentVersionName(), version, message, true);
+            return;
+        }
+        String uri = pendingInstallUri;
+        String version = pendingInstallVersion;
+        pendingInstallUri = null;
+        pendingInstallVersion = "";
+        try {
+            launchInstaller(Uri.parse(uri), version, getCurrentVersionName());
+        } catch (Exception e) {
+            // 非法 URI 直接放弃，不再重复提示。
+        }
     }
 
     /**
@@ -747,34 +1140,11 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * 版本号比较：按 '.' 分段数字比较，缺段按 0；非法/空段按 0 处理。
+     * 版本号比较：委托 UpdateLogic 按 '.' 分段数字比较，缺段/非法段按 0 处理。
      * 返回 -1（a<b）、0（相等）、1（a>b）。
      */
     static int compareVersions(String a, String b) {
-        String[] aa = a == null ? new String[0] : a.split("\\.");
-        String[] bb = b == null ? new String[0] : b.split("\\.");
-        int len = Math.max(aa.length, bb.length);
-        for (int i = 0; i < len; i++) {
-            int x = i < aa.length ? versionSegment(aa[i]) : 0;
-            int y = i < bb.length ? versionSegment(bb[i]) : 0;
-            if (x != y) return x < y ? -1 : 1;
-        }
-        return 0;
-    }
-
-    /** 解析单个版本段：含非数字字符或空/null 时按 0 处理。 */
-    private static int versionSegment(String seg) {
-        if (seg == null) return 0;
-        String s = seg.trim();
-        if (s.isEmpty()) return 0;
-        long value = 0;
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c < '0' || c > '9') return 0;
-            value = value * 10 + (c - '0');
-            if (value > Integer.MAX_VALUE) return Integer.MAX_VALUE;
-        }
-        return (int) value;
+        return UpdateLogic.compareVersions(a, b);
     }
 
     /** 读取当前 App 版本名；PackageManager 异常或为空时回退 "0.0.5"。 */
@@ -821,10 +1191,14 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+        resumePendingInstall();
     }
 
     @Override
     protected void onDestroy() {
+        if (updateHandler != null) {
+            updateHandler.removeCallbacksAndMessages(null);
+        }
         if (web != null) {
             web.destroy();
             web = null;
