@@ -10,7 +10,7 @@
  * - A1 视觉：浅灰底、白卡 22dp、主蓝 #0A84FF、52dp 按钮、标题/副标题/辅助/本机说明；
  *   无「跳过」假按钮；离线页无「退出登录」假按钮；
  * - build.ps1：不再复制/引用 server.txt、不引用真实/占位地址、仍打包固定证书、不生成新密钥；
- * - manifest / version.txt：版本 0.0.4 / versionCode 4，保留 usesCleartextTraffic=false；
+ * - manifest / version.txt：版本 0.0.5 / versionCode 5，保留 usesCleartextTraffic=false；
  * - server-cert.cer：存在非空、证书开头字节合法、SHA-256 与内置固定指纹一致；
  * - 本机被忽略的 android/server.txt 中的主机名不得出现在跟踪源码/脚本/文档中；
  * - 地址规范化逻辑（JS 等价实现）用固定用例断言。
@@ -77,11 +77,11 @@ check(ps1ServerLines.every((l) => /staleServer|gen|^\s*#/.test(l)), 'server.txt 
 
 // ---------- 3. manifest / version.txt ----------
 const mf = read('android/AndroidManifest.xml');
-check(/android:versionName="0\.0\.4"/.test(mf), 'manifest versionName=0.0.4');
-check(/android:versionCode="4"/.test(mf), 'manifest versionCode=4');
+check(/android:versionName="0\.0\.5"/.test(mf), 'manifest versionName=0.0.5');
+check(/android:versionCode="5"/.test(mf), 'manifest versionCode=5');
 check(/android:usesCleartextTraffic="false"/.test(mf), 'manifest 保留 usesCleartextTraffic=false');
 const ver = read('android/version.txt').trim();
-check(ver === '0.0.4', 'version.txt=0.0.4（实际：' + ver + '）');
+check(ver === '0.0.5', 'version.txt=0.0.5（实际：' + ver + '）');
 
 // ---------- 3b. A1 配置页视觉断言 ----------
 check(/0xFFF2F4F7/.test(java), '配置页浅灰背景 #F2F4F7');

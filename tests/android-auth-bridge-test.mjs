@@ -64,8 +64,8 @@ check(/android:host="auth"/.test(manifest), 'intent-filter data host=auth');
 check(/android:path="\/callback"/.test(manifest), 'intent-filter data path=/callback');
 check(/android:exported="true"/.test(manifest), 'MainActivity 保持 exported=true');
 check(/android:launchMode="singleTask"/.test(manifest), 'MainActivity 保持 singleTask');
-check(/android:versionName="0\.0\.4"/.test(manifest), 'manifest 版本号（0.0.4）');
-check(/android:versionCode="4"/.test(manifest), 'manifest versionCode（4）');
+check(/android:versionName="0\.0\.5"/.test(manifest), 'manifest 版本号（0.0.5）');
+check(/android:versionCode="5"/.test(manifest), 'manifest versionCode（5）');
 
 // ---------- 3. WebView 回调拦截与注入 ----------
 check(/boolean shouldOverrideUrlLoading\(WebView\s+view,\s+WebResourceRequest\s+request\)/.test(java),

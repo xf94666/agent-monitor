@@ -279,7 +279,7 @@ async function main() {
     check('11 我的页展示当前账号 demo-1024', await evalJs(cdp, 'document.getElementById("meName").innerText === "demo-1024" && document.getElementById("meAvatar").innerText === "D"'));
     check('11 我的页含服务器配置/切换账号/退出登录', await evalJs(cdp, '["meConfigBtn","switchAccountBtn","logoutBtn"].every(id => { const el = document.getElementById(id); return el && el.offsetParent !== null && el.innerText.trim().length > 0; })'));
     check('11 底部导航「我的」为选中态', await evalJs(cdp, 'document.getElementById("tabMe").classList.contains("active") && document.getElementById("tabMe").getAttribute("aria-selected") === "true"'));
-    check('12 我的页含自动更新开关与检查更新入口', await evalJs(cdp, 'document.getElementById("autoUpdateToggle").getAttribute("aria-checked") === "true" && document.getElementById("checkUpdateBtn").offsetParent !== null && document.body.innerText.includes("自动更新") && document.body.innerText.includes("当前版本 0.0.4")'));
+    check('12 我的页含自动更新开关与检查更新入口', await evalJs(cdp, 'document.getElementById("autoUpdateToggle").getAttribute("aria-checked") === "true" && document.getElementById("checkUpdateBtn").offsetParent !== null && document.body.innerText.includes("自动更新") && document.body.innerText.includes("当前版本 0.0.5")'));
     await evalJs(cdp, 'document.getElementById("autoUpdateToggle").click(); "ok"');
     check('12 自动更新开关可切换为关闭', await evalJs(cdp, 'document.getElementById("autoUpdateToggle").getAttribute("aria-checked") === "false" && localStorage.getItem("agent_monitor_auto_update_v1") === "0"'));
     await evalJs(cdp, 'document.getElementById("autoUpdateToggle").click(); "ok"');
