@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "agent-monitor-hooks",
+  "version": "1.0.0",
+  "description": "将豆包工作的任务活动上报到本机 Agent 实时进度监控窗口。",
+  "extensions": {
+    "com.doubao": {
+      "displayName": { "zh": "Agent 实时进度" },
+      "displayDescription": { "zh": "把豆包工作会话的任务活动上报到本机进度监控窗口，用于自动检测任务是否仍在进行。" },
+      "icon": "./com.doubao/assets/icon.png"
+    }
+  }
+}

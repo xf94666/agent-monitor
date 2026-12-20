@@ -1,0 +1,57 @@
+{
+  "description": "把豆包工作会话的任务活动上报到本机 Agent 实时进度监控窗口。",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/com.doubao/hooks/scripts/report-activity.mjs\"",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\com.doubao\\hooks\\scripts\\report-activity.mjs\"",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/com.doubao/hooks/scripts/report-activity.mjs\"",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\com.doubao\\hooks\\scripts\\report-activity.mjs\"",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/com.doubao/hooks/scripts/report-activity.mjs\"",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\com.doubao\\hooks\\scripts\\report-activity.mjs\"",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$PLUGIN_ROOT/com.doubao/hooks/scripts/report-activity.mjs\"",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\com.doubao\\hooks\\scripts\\report-activity.mjs\"",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ]
+  }
+}

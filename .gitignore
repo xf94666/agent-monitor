@@ -17,3 +17,5 @@ runs/
 !android/res/mipmap-*/ic_launcher.png
 android/dist/
 android/server.txt
+doubao-work-plugin/.dbx/
+!doubao-work-plugin/com.doubao/assets/icon.png
