@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const UPDATER = path.join(HERE, 'progress-update.mjs');
+const GUARD = path.join(HERE, 'progress.mjs');
 const HEARTBEAT_MS = Math.max(100, Number(process.env.QB_PROGRESS_HEARTBEAT_MS) || 10000);
 
 function usage() {
@@ -72,14 +73,24 @@ const hbTimer = setInterval(() => {
 }, HEARTBEAT_MS);
 if (hbTimer.unref) hbTimer.unref();
 
+let finished = false;
+function remindAfterFinish() {
+  // --soft：即使还有未完成步骤也不改变包装命令的退出码，只把提醒打印给调用方/AI。
+  spawnSync(process.execPath, [GUARD, 'guard', '--task', task, '--soft'], { stdio: 'inherit' });
+}
+
 function finish(code, errorMsg) {
+  if (finished) return;
+  finished = true;
   clearInterval(hbTimer);
   if (code === 0) {
     record(['--status', 'done', '--phase', phase ? `${phase}（完成）` : '执行完成', '--result', `exit 0：${cmdText}`]);
+    remindAfterFinish();
     process.exit(0);
   }
   const errText = errorMsg || `exit ${code ?? 'null'}`;
   record(['--status', 'blocked', '--phase', phase ? `${phase}（失败）` : '执行失败', '--error', `${errText}：${cmdText}`, '--error-count', '1']);
+  remindAfterFinish();
   process.exit(typeof code === 'number' ? code : 1);
 }
 child.on('error', (err) => finish(null, err && err.message ? err.message : String(err)));

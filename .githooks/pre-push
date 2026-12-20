@@ -10,3 +10,5 @@ fi
 node scripts/check-sensitive.mjs --tracked
 node tests/sensitive-scan-test.mjs
 node scripts/git-worktree-guard.mjs --mode=pre-push
+# 推送前同样确认当前进度任务已收尾；未收尾时阻止推送并提醒 AI 更新进度。
+node scripts/progress.mjs guard --hook --quiet-ok

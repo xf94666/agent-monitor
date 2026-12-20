@@ -32,6 +32,7 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const HTML_FILE = path.join(DIR, 'index.html');
 const DATA_DIR = process.env.QB_AGENT_MONITOR_DIR ? path.resolve(process.env.QB_AGENT_MONITOR_DIR) : DIR;
 const TASKS_DIR = path.join(DATA_DIR, 'tasks');
+const POINTER_FILE = path.join(DATA_DIR, '.current-task.json');
 const PROFILE_DIR = path.join(DATA_DIR, 'profile');
 const APP_ID = 'agent-progress-monitor';
 const START_PORT = Number(process.env.QB_MONITOR_PORT || 18741);
@@ -1242,6 +1243,64 @@ function startPusher() {
   console.log('[push] 已启用云端同步：' + u.origin + u.pathname);
 }
 
+function buildReminders() {
+  const data = readTasks();
+  let currentTaskId = '';
+  try {
+    const p = JSON.parse(fs.readFileSync(POINTER_FILE, 'utf8'));
+    currentTaskId = String(p && p.lastTaskId || '');
+  } catch (e) { /* 没有当前任务指针 */ }
+  const scriptPath = path.join(DIR, 'scripts', 'progress.mjs');
+  const reminders = [];
+  const collect = (t) => {
+    if (!t || t.status === 'terminated' || t.terminated) return;
+    const steps = Array.isArray(t.steps) ? t.steps.filter(Boolean) : [];
+    const pending = steps.filter((s) => s.status !== 'done');
+    if (t.status === 'completed' && pending.length === 0) return;
+    let reason = '';
+    let severity = 'info';
+    if (t.status === 'completed' && pending.length) {
+      severity = 'warn';
+      reason = `任务已标记 completed，但仍有 ${pending.length} 个步骤未完成`;
+    } else if (t.status === 'stalled' || t.stalled) {
+      severity = 'warn';
+      reason = `任务已中断（长时间无更新），仍有 ${pending.length} 个步骤未完成`;
+    } else if (t.status === 'waiting' || t.status === 'error') {
+      severity = 'warn';
+      reason = `任务处于 ${t.status}，仍有 ${pending.length} 个步骤未收尾`;
+    } else if (!pending.length) {
+      severity = 'warn';
+      reason = '所有步骤已完成，但任务尚未收尾为 completed';
+    } else if (t.noProgress) {
+      severity = 'warn';
+      reason = `超过 3 分钟无新进展，仍有 ${pending.length} 个步骤未完成`;
+    } else {
+      reason = `任务仍在进行中，还有 ${pending.length} 个步骤未完成`;
+    }
+    const nextStep = pending[0] || null;
+    const taskFlag = currentTaskId ? '' : ` --task ${t.id}`;
+    const suggestion = nextStep
+      ? `node "${scriptPath}" step ${nextStep.id} done --result "..."${taskFlag}`
+      : `node "${scriptPath}" finish --status completed${taskFlag}`;
+    reminders.push({
+      taskId: String(t.id),
+      title: String(t.title || ''),
+      status: String(t.status || ''),
+      severity,
+      reason,
+      pendingSteps: pending.map((s) => ({ id: String(s.id), title: String(s.title || ''), status: String(s.status || '') })),
+      suggestion,
+      message: `[进度提醒] ${t.title || t.id}（${t.status}）：${reason}`,
+    });
+  };
+  const current = currentTaskId ? data.tasks.find((t) => String(t.id) === currentTaskId) : null;
+  if (current) collect(current);
+  else for (const t of data.tasks) {
+    if (ACTIVE.has(t.status) || t.status === 'stalled' || t.status === 'error') collect(t);
+  }
+  return { ok: true, serverTime: Date.now(), currentTaskId: currentTaskId || null, count: reminders.length, reminders };
+}
+
 function startServer(port) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
@@ -1313,6 +1372,11 @@ function startServer(port) {
           res.end(JSON.stringify({ ok: false, error: 'bad json' }));
         }
       });
+      return;
+    }
+    if (url.pathname === '/api/reminders') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(buildReminders()));
       return;
     }
     if (url.pathname === '/api/state' || url.pathname === '/state.json') {

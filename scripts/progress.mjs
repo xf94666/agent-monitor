@@ -82,9 +82,7 @@ function parseArgs(argv) {
       else val = true;
     }
     if (key === 'step') out.step.push(String(val));
-    else if (key === 'replace') out.flags[key] = val !== 'false';
-    else if (key === 'help') out.flags.help = true;
-    else if (key === 'json') out.flags.json = true;
+    else if (['replace', 'help', 'json', 'soft', 'quiet-ok', 'hook'].includes(key)) out.flags[key] = val !== 'false';
     else out[key] = val;
   }
   return out;
@@ -257,14 +255,90 @@ function cmdCurrent(args) {
   for (const s of task.steps) console.log(`  [${s.status}] ${s.id} ${s.title}`);
 }
 
+function cmdGuard(args) {
+  const json = !!args.flags.json;
+  const soft = !!args.flags.soft;
+  const quietOk = !!args.flags['quiet-ok'];
+  const hook = !!args.flags.hook;
+  let id;
+  try {
+    id = resolveTaskId(args);
+  } catch (e) {
+    if (json) console.log(JSON.stringify({ ok: true, taskId: null, complete: true, message: '没有当前任务' }));
+    else if (!quietOk) console.log('[进度] 没有当前任务，无需收尾');
+    return;
+  }
+  const task = readJson(taskFileOf(id), null);
+  if (!task || !Array.isArray(task.steps)) {
+    // 当前指针指向已不存在的任务（例如任务文件被清理）时不阻塞提交/推送；显式 --task 仍报错。
+    if (!args.task && !process.env.AGENT_MONITOR_TASK_ID) {
+      if (json) console.log(JSON.stringify({ ok: true, taskId: null, complete: true, message: '当前任务不存在，视为无任务' }));
+      else if (!quietOk) console.log(`[进度] 当前任务文件不存在：${id}，视为无任务`);
+      return;
+    }
+    return fail(`任务不存在或格式错误：${id}`);
+  }
+  const terminatedMap = (() => {
+    const t = readJson(path.join(DATA_DIR, 'terminated.json'), null);
+    return t && t.tasks && typeof t.tasks === 'object' ? t.tasks : {};
+  })();
+  const terminated = task.status === 'terminated' || !!terminatedMap[id];
+  const status = terminated ? 'terminated' : String(task.status || '');
+  const steps = task.steps.filter(Boolean);
+  const pendingSteps = steps.filter((s) => s.status !== 'done');
+  const complete = terminated || (status === 'completed' && pendingSteps.length === 0);
+  const problems = [];
+  if (!complete) {
+    if (status === 'completed' && pendingSteps.length) {
+      problems.push(`任务状态是 completed，但仍有未完成步骤：${pendingSteps.map((s) => `${s.id}(${s.status})`).join(', ')}`);
+    } else if (!pendingSteps.length) {
+      problems.push('所有步骤已完成，但任务尚未收尾为 completed');
+    } else {
+      const doing = pendingSteps.filter((s) => s.status === 'doing');
+      const blocked = pendingSteps.filter((s) => s.status === 'blocked');
+      const pending = pendingSteps.filter((s) => s.status === 'pending');
+      if (doing.length) problems.push(`仍在进行中：${doing.map((s) => s.id).join(', ')}`);
+      if (blocked.length) problems.push(`处于阻塞/待确认：${blocked.map((s) => s.id).join(', ')}`);
+      if (pending.length) problems.push(`还有待做步骤：${pending.map((s) => s.id).join(', ')}`);
+    }
+  }
+  const nextStep = pendingSteps[0] || null;
+  const scriptPath = fileURLToPath(import.meta.url);
+  const taskFlag = args.task ? ` --task ${id}` : '';
+  const suggestion = complete ? '' : (nextStep
+    ? `node "${scriptPath}" step ${nextStep.id} done --result "..."${taskFlag}`
+    : `node "${scriptPath}" finish --status completed${taskFlag}`);
+  if (json) {
+    console.log(JSON.stringify({
+      ok: complete, taskId: id, title: String(task.title || ''), status, complete,
+      pendingSteps: pendingSteps.map((s) => ({ id: s.id, title: s.title || '', status: s.status })),
+      problems, suggestion,
+    }, null, 2));
+    if (!complete && !soft) process.exitCode = 2;
+    return;
+  }
+  if (complete) {
+    if (!quietOk) console.log(`[进度] 当前任务已完成：${id}（${task.title || ''}）`);
+    return;
+  }
+  const prefix = hook ? '提交/推送被拦截' : '当前任务尚未收尾';
+  console.log(`[进度提醒] ${prefix}：${id} · ${status} · ${task.title || ''}`);
+  for (const p of problems) console.log(`  - ${p}`);
+  for (const s of pendingSteps) console.log(`  [${s.status}] ${s.id} ${s.title || ''}`);
+  console.log(`建议：${suggestion}；或收尾为等待/失败：node "${scriptPath}" finish --status waiting|error --note "原因"${taskFlag}`);
+  if (!soft) process.exitCode = 2;
+}
+
 function usage() {
   console.log(`用法（在 agent-monitor 仓库；其他目录用完整路径）：
   node scripts/progress.mjs start "任务标题" --step "步骤1" [--step "步骤2" ...] [--project <项目>] [--conversation <会话>] [--replace]
   node scripts/progress.mjs step <步骤id> doing|done|blocked|pending [--note "说明"] [--result "结果"] [--task <taskId>]
   node scripts/progress.mjs finish [--status completed|waiting|error] [--note "原因"] [--task <taskId>]
   node scripts/progress.mjs current [--task <taskId>] [--json]
+  node scripts/progress.mjs guard [--task <taskId>] [--json] [--soft]
 
-说明：后续命令默认沿用当前任务；并行任务用 --task 指定。不要手写 tasks/*.json，不要写时间字段。`);
+说明：后续命令默认沿用当前任务；并行任务用 --task 指定。不要手写 tasks/*.json，不要写时间字段。
+guard：当前任务未收尾/有未完成步骤时退出码 2 并输出 [进度提醒]；--soft 只提醒不返回非零；--quiet-ok 完成时不输出。`);
 }
 
 function main() {
@@ -275,7 +349,8 @@ function main() {
   else if (cmd === 'step') cmdStep(args);
   else if (cmd === 'finish' || cmd === 'done') cmdFinish(args);
   else if (cmd === 'current' || cmd === 'status') cmdCurrent(args);
-  else fail(`未知命令：${cmd}（可用：start | step | finish | current）`);
+  else if (cmd === 'guard' || cmd === 'check') cmdGuard(args);
+  else fail(`未知命令：${cmd}（可用：start | step | finish | current | guard）`);
 }
 
 try {

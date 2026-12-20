@@ -9,3 +9,10 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 node scripts/check-sensitive.mjs --staged
 node scripts/git-worktree-guard.mjs --mode=pre-commit
+# 进度收尾校验：当前进度任务仍有未完成步骤时阻止提交，并把下一步命令提醒给 AI。
+# merge / rebase / cherry-pick 过程自动放行，避免合并提交被中间状态卡住。
+if ! git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 \
+  && ! git rev-parse -q --verify REBASE_HEAD >/dev/null 2>&1 \
+  && ! git rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null 2>&1; then
+  node scripts/progress.mjs guard --hook --quiet-ok
+fi
