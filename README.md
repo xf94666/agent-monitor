@@ -56,7 +56,7 @@ node cloud.mjs              # 本机试跑云端中转（需配 MONITOR_SYNC_KEY
 
 ## Android 套壳
 
-当前版本：`0.0.3`（versionCode `3`）。手机端页面与 Android 配置/离线页已统一为 direction-b 视觉风格。
+当前版本：`0.0.4`（versionCode `4`）。手机端与 Android 配置/离线页升级为 A1 清爽界面，并支持优先唤起统一账号 App 授权、未安装时自动回退网页授权。
 
 ```powershell
 $env:JAVA_HOME='<jdk>'; $env:ANDROID_HOME='<android-sdk>'
