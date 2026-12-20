@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 超预估分级 / 监督者介入提示 / 3 分钟已中断兜底（含 runs 心跳续命）自检。
+// 超预估分级 / 明显超预估提示 / 3 分钟已中断兜底（含 runs 心跳续命）自检。
 // 运行：node tests/overrun-intervention-test.mjs
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -17,7 +17,7 @@ function check(name, ok, detail = '') {
   else { fail++; console.log(`FAIL  ${name} — ${detail}`); }
 }
 
-// ---------- 1. 前端 helper：阈值 + 红色介入徽标 ----------
+// ---------- 1. 前端 helper：阈值 + 红色超预估徽标 ----------
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const m = html.match(/<script>([\s\S]*)<\/script>/);
 if (!m) throw new Error('index.html 中未找到内联 script');
@@ -51,28 +51,29 @@ check('已完成分级：+1 分黄（slight/over），+4 分红（big/over-big�
 
 const redHtml = Q.listItemHtml({ text: '构建安装包', startedAtMs: Date.now() - 3 * MIN, estimateMin: 2, estimateBasis: 'formula', estimateConfidence: 'high' }, { kind: 'doing' });
 const yellowHtml = Q.listItemHtml({ text: '构建安装包', startedAtMs: Date.now() - 2 * MIN - 30000, estimateMin: 2, estimateBasis: 'formula', estimateConfidence: 'high' }, { kind: 'doing' });
-check('红色进行中条目带「需监督者介入」徽标', redHtml.includes('flag call') && redHtml.includes('需监督者介入'), redHtml.slice(0, 220));
-check('黄色进行中条目不带介入徽标', yellowHtml.includes('over') && !yellowHtml.includes('需监督者介入'), yellowHtml.slice(0, 220));
+check('红色进行中条目带「明显超预估」徽标', redHtml.includes('flag call') && redHtml.includes('明显超预估'), redHtml.slice(0, 220));
+check('红色进行中条目不含旧角色字样', !redHtml.includes('监督者'), redHtml.slice(0, 220));
+check('黄色进行中条目不带超预估徽标', yellowHtml.includes('over') && !yellowHtml.includes('明显超预估'), yellowHtml.slice(0, 220));
 
-// ---------- 1b. 监督者是特殊状态：不进三列、不计时、不触发「需监督者介入」 ----------
+// ---------- 1b. 历史旧角色步骤：显示层彻底过滤、不计入进度与时间 ----------
 const supTask = {
-  id: 'sup-case', title: '监督者特殊状态', project: 'test', conversation: '', status: 'running', activeMs: 120000, createdAtMs: Date.now() - 2 * MIN,
+  id: 'sup-case', title: '历史任务', project: 'test', conversation: '', status: 'running', activeMs: 120000, createdAtMs: Date.now() - 2 * MIN,
   steps: [
     { id: 's1', title: '等待中的实现', agent: '执行A', status: 'pending', estimateMin: 5, estimateBasis: 'formula', estimateConfidence: 'high' },
-    { id: 's2', title: '监督者独立巡检执行子代理心跳并止损', agent: '监督者', status: 'doing', startedAtMs: Date.now() - 10 * MIN, estimateMin: 2, estimateBasis: 'formula', estimateConfidence: 'high' },
+    { id: 's2', title: '旧巡检记录', agent: '监督者', status: 'doing', startedAtMs: Date.now() - 10 * MIN, estimateMin: 2, estimateBasis: 'formula', estimateConfidence: 'high' },
   ],
   history: [],
 };
 const supWork = Q.collectWork(supTask);
-check('监督者步骤不进入 done/doing/待做三列列表', supWork.doing.length === 0 && supWork.done.length === 0 && supWork.waitItems.length === 1, JSON.stringify({ doing: supWork.doing.length, done: supWork.done.length, wait: supWork.waitItems.length }));
-check('collectWork 单独返回 supervisors（状态 doing）', supWork.supervisors.length === 1 && supWork.supervisors[0].status === 'doing', JSON.stringify(supWork.supervisors));
-check('监督者不计入 work.leaves 与 totalSteps', supWork.leaves.length === 1 && supWork.totalSteps === 1 && !supWork.leaves.some(Q.isSupervisorStep), JSON.stringify({ leaves: supWork.leaves.length, totalSteps: supWork.totalSteps }));
+check('旧角色步骤不进入 done/doing/待做三列列表', supWork.doing.length === 0 && supWork.done.length === 0 && supWork.waitItems.length === 1, JSON.stringify({ doing: supWork.doing.length, done: supWork.done.length, wait: supWork.waitItems.length }));
+check('collectWork 不再返回旧角色状态集合', !('supervisors' in supWork), JSON.stringify(Object.keys(supWork)));
+check('旧角色不计入 work.leaves 与 totalSteps', supWork.leaves.length === 1 && supWork.totalSteps === 1 && !supWork.leaves.some(Q.isSupervisorStep), JSON.stringify({ leaves: supWork.leaves.length, totalSteps: supWork.totalSteps }));
 const supModel = Q.computeTimeModel(supTask, supWork, Date.now(), Date.now());
-check('监督者不拉长剩余时间（只剩执行A的 5 分钟）', Math.round(supModel.remainingMs / 60000) === 5, String(supModel.remainingMs));
+check('旧角色不拉长剩余时间（只剩执行A的 5 分钟）', Math.round(supModel.remainingMs / 60000) === 5, String(supModel.remainingMs));
 const supTaskHtml = Q.taskHtml(supTask, { serverTime: Date.now() });
-check('任务卡显示监督者专属「全程监督中」条，且不出现「需监督者介入」', supTaskHtml.includes('supervisor-bar') && supTaskHtml.includes('全程监督中') && !supTaskHtml.includes('需监督者介入'), supTaskHtml.slice(0, 500));
-const supDoingHtml = Q.listItemHtml({ text: '监督者巡检', agent: '监督者', startedAtMs: Date.now() - 10 * MIN, estimateMin: 1 }, { kind: 'doing', agent: '监督者' });
-check('即使单独渲染监督者条目，也不带 red/介入徽标', supDoingHtml.includes('全程监督中') && !supDoingHtml.includes('需监督者介入') && !supDoingHtml.includes('over-big'), supDoingHtml.slice(0, 260));
+check('任务卡不显示旧角色状态条/记录', !supTaskHtml.includes('监督者') && !supTaskHtml.includes('supervisor-bar') && !supTaskHtml.includes('全程监督中') && !supTaskHtml.includes('需监督者介入'), supTaskHtml.slice(0, 500));
+const legacyItemHtml = Q.listItemHtml({ text: '旧巡检记录', agent: '监督者', startedAtMs: Date.now() - 10 * MIN, estimateMin: 1 }, { kind: 'doing', agent: '监督者' });
+check('单独渲染旧角色条目返回空', legacyItemHtml === '', legacyItemHtml.slice(0, 260));
 
 // ---------- 2. 服务端：3 分钟已中断 + runs 活跃心跳续命 ----------
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-monitor-overrun-'));
