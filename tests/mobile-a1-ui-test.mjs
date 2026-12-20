@@ -13,10 +13,16 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const EVID = process.env.A1_MOBILE_EVID || 'D:\\Code\\Project\\vibe\\agent-monitor\\tmp\\a1-implementation\\evidence\\mobile';
+const EVID = process.env.A1_MOBILE_EVID || path.resolve(ROOT, 'tmp', 'a1-implementation', 'evidence', 'mobile');
 const PORT = Number(process.env.A1_MOBILE_PORT || 18781);
 const CDP_PORT = Number(process.env.A1_MOBILE_CDP || 9251);
-const CHROME = process.env.CHROME_BIN || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME_CANDIDATES = [
+  process.env.CHROME_BIN,
+  process.env.PROGRAMFILES && path.join(process.env.PROGRAMFILES, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+  process.env['PROGRAMFILES(X86)'] && path.join(process.env['PROGRAMFILES(X86)'], 'Google', 'Chrome', 'Application', 'chrome.exe'),
+  process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+].filter(Boolean);
+const CHROME = CHROME_CANDIDATES.find((p) => fs.existsSync(p)) || CHROME_CANDIDATES[0] || '';
 
 let pass = 0, fail = 0;
 const failures = [];
