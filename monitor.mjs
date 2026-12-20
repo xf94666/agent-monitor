@@ -37,13 +37,63 @@ const APP_ID = 'agent-progress-monitor';
 const START_PORT = Number(process.env.QB_MONITOR_PORT || 18741);
 const ACTIVE = new Set(['planning', 'running', 'waiting', 'completing']);
 const AUTO_CLOSE_MS = 2 * 60 * 1000;
-const STALL_MS = 3 * 60 * 1000; // 3 分钟无台账更新且无活跃 runs 心跳才判“已中断”（面板兜底）
+const NO_PROGRESS_MS = Number(process.env.QB_MONITOR_NO_PROGRESS_MS || (3 * 60 * 1000)); // 3 分钟无更新仅提示“长时间无进展”，不直接判中断
+const STALL_MS = Number(process.env.QB_MONITOR_STALL_MS || (30 * 60 * 1000)); // 30 分钟无台账且无活跃 runs 心跳才兜底判“已中断”
 const STATUSES = new Set([...ACTIVE, 'completed', 'error']);
 
 // ---- 服务端观察台账（observations.json）：时间戳全部由服务端记录，不信任模型写的 HH:mm ----
 const OBS_FILE = path.join(DATA_DIR, 'observations.json');
 const OBS_HISTORY_LIMIT = 20;
 const OBS_SAVE_DELAY_MS = 250;
+const TERMINATED_FILE = path.join(DATA_DIR, 'terminated.json');
+const TERMINATED_LIMIT = 1000;
+let terminatedTasks = new Map(); // taskId -> terminatedAtMs（手动终止；不改原始任务文件）
+function loadTerminated() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(TERMINATED_FILE, 'utf8')) || {};
+    const map = raw.tasks && typeof raw.tasks === 'object' ? raw.tasks : (raw.ids && typeof raw.ids === 'object' ? raw.ids : {});
+    for (const [id, ts] of Object.entries(map)) {
+      const n = Number(ts);
+      if (id && Number.isFinite(n) && n > 0) terminatedTasks.set(String(id), n);
+    }
+    if (terminatedTasks.size > TERMINATED_LIMIT) {
+      const keep = [...terminatedTasks.entries()].sort((a, b) => b[1] - a[1]).slice(0, TERMINATED_LIMIT);
+      terminatedTasks = new Map(keep);
+    }
+  } catch (e) { /* 文件缺失或损坏按空处理 */ }
+}
+function saveTerminated() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = TERMINATED_FILE + '.tmp-' + process.pid + '-' + Date.now();
+    const obj = { version: 1, updatedAt: Date.now(), tasks: Object.fromEntries(terminatedTasks) };
+    fs.writeFileSync(tmp, JSON.stringify(obj));
+    fs.renameSync(tmp, TERMINATED_FILE);
+  } catch (e) { console.error('[terminate] 保存失败：' + (e && e.message || e)); }
+}
+function mergeTerminatedMap(input) {
+  if (!input || typeof input !== 'object') return false;
+  const src = input.tasks && typeof input.tasks === 'object' ? input.tasks : input;
+  let changed = false;
+  for (const [id, ts] of Object.entries(src)) {
+    const key = String(id || '').trim();
+    const n = Number(ts);
+    if (!key || !Number.isFinite(n) || n <= 0) continue;
+    const prev = terminatedTasks.get(key);
+    if (!prev) { terminatedTasks.set(key, n); changed = true; }
+  }
+  if (changed) saveTerminated();
+  return changed;
+}
+function terminateTaskId(id) {
+  const key = String(id || '').trim();
+  if (!key) return 0;
+  if (!terminatedTasks.has(key)) {
+    terminatedTasks.set(key, Date.now());
+    saveTerminated();
+  }
+  return terminatedTasks.get(key);
+}
 let observations = { version: 1, updatedAt: 0, tasks: {}, steps: {} };
 let obsSaveTimer = null;
 let obsDirty = false;
@@ -703,6 +753,10 @@ function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: 
     autoClosed: false,
     stalled: false,
     stalledAtMs: null,
+    noProgress: false,
+    noProgressSinceMs: null,
+    terminated: false,
+    terminatedAtMs: null,
     history,
     updatedAt: refMs,
     fileMtime: refMs,
@@ -718,15 +772,20 @@ function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: 
     task.completedAt = fmtHHmm(refMs);
     task.completedAtMs = refMs;
   }
-  // 对话中止/窗口关闭导致长期无人更新且仍有未完成步骤：显示为“已中断”，不伪装成已完成；
-  // 对应对话之后再次写入时 updatedAt 变新，会自动恢复为进行中。
+  // 分级兜底：3 分钟无更新先标“长时间无进展”（保持运行中，不判中断）；
+  // 30 分钟仍无台账且无活跃运行心跳才标“已中断”；之后恢复写入或心跳刷新会自动恢复。
   const activityRefMs = Math.max(refMs, Number(latestRunMtime) || 0);
   if (['planning', 'running', 'completing'].includes(task.status)
-    && !allStepsDone
-    && now - activityRefMs > STALL_MS) {
-    task.status = 'stalled';
-    task.stalled = true;
-    task.stalledAtMs = activityRefMs;
+    && !allStepsDone) {
+    if (now - activityRefMs > NO_PROGRESS_MS) {
+      task.noProgress = true;
+      task.noProgressSinceMs = activityRefMs;
+    }
+    if (now - activityRefMs > STALL_MS) {
+      task.status = 'stalled';
+      task.stalled = true;
+      task.stalledAtMs = activityRefMs;
+    }
   }
   // 活跃用时：按步骤起止时间取并集，排除隔夜/长时间不更新的空闲空档。
   const stillActive = ['planning', 'running', 'completing', 'waiting'].includes(task.status);
@@ -881,7 +940,7 @@ function readTasks() {
         && cachedNorm.obsRev === obsRevision;
       let task = null;
       let runMtime = 0;
-      if (baseMatches && (cachedNorm.task.status === 'completed' || cachedNorm.task.status === 'error')) {
+      if (baseMatches && (cachedNorm.task.status === 'completed' || cachedNorm.task.status === 'error' || cachedNorm.task.status === 'terminated')) {
         task = cachedNorm.task;
         taskCacheStats.normalizedHits += 1;
       } else if (baseMatches && cachedNorm.task.status === 'stalled') {
@@ -908,6 +967,15 @@ function readTasks() {
         } else {
           taskNormalizedCache.delete(full);
         }
+      }
+      const termAt = terminatedTasks.get(String(task.id));
+      if (termAt) {
+        task.status = 'terminated';
+        task.terminated = true;
+        task.terminatedAtMs = termAt;
+        task.terminatedAt = fmtHHmm(termAt);
+        task.stalled = false;
+        task.stalledAtMs = null;
       }
       list.push(task);
     } catch (e) {
@@ -1049,6 +1117,7 @@ function startPusher() {
     const j = res.json || {};
     lastOkAt = Date.now();
     markRecovered();
+    if (j.terminated) mergeTerminatedMap(j.terminated);
     if (j.epoch) {
       mode = 'delta';
       serverEpoch = String(j.epoch);
@@ -1076,6 +1145,7 @@ function startPusher() {
         activeCount: data.tasks.filter((t) => ACTIVE.has(t.status)).length,
         totalCount: data.tasks.length,
         staleCount: data.tasks.filter((t) => ACTIVE.has(t.status) && now - (t.updatedAt || 0) > 45000).length,
+        terminated: Object.fromEntries([...terminatedTasks.entries()].slice(-500)),
       };
       const snapshot = { ok: true, serverTime: now, sentAt: now, ...baseMeta, tasks: data.tasks };
       const currentHashes = new Map();
@@ -1107,7 +1177,7 @@ function startPusher() {
       const metaJson = JSON.stringify(baseMeta);
       const hasChanges = upsertIds.length > 0 || deleteIds.length > 0 || metaJson !== lastSentMetaJson;
       if (!hasChanges) {
-        if (now - lastOkAt < 20000) return;
+        if (now - lastOkAt < 3000) return;
         if (!heartbeatUrl) {
           forceFull = true;
           return;
@@ -1115,6 +1185,7 @@ function startPusher() {
         const hb = await postJson(heartbeatUrl, { protocol: 2, epoch: serverEpoch, sourceName: os.hostname(), sentAt: now }, false);
         if (hb.ok) {
           const hj = hb.json || {};
+          if (hj.terminated) mergeTerminatedMap(hj.terminated);
           if (hj.epoch && String(hj.epoch) !== serverEpoch) {
             // 服务端数据目录被重建（epoch 变化）：心跳响应即可发现，下一轮回退全量。
             forceFull = true;
@@ -1140,6 +1211,7 @@ function startPusher() {
       const res = await postJson(u, delta, true);
       const j = res.json || {};
       if (res.ok && j.ok) {
+        if (j.terminated) mergeTerminatedMap(j.terminated);
         if (j.epoch && String(j.epoch) !== serverEpoch) {
           forceFull = true;
           return;
@@ -1212,6 +1284,35 @@ function startServer(port) {
       const focused = focusWindow();
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ ok: true, focused }));
+      return;
+    }
+    // 手动终止任务（不改任务文件，写入 terminated.json 并在快照中标记 terminated）
+    if (url.pathname === '/api/terminate') {
+      if (req.method !== 'POST') {
+        res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: false, error: 'method not allowed' }));
+        return;
+      }
+      let raw = '';
+      let size = 0;
+      req.on('data', (chunk) => { size += chunk.length; if (size <= 65536) raw += chunk.toString('utf8'); });
+      req.on('end', () => {
+        try {
+          const body = JSON.parse(raw || '{}') || {};
+          const id = String(body.id || '').trim().slice(0, 200);
+          if (!id) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+            res.end(JSON.stringify({ ok: false, error: 'task id required' }));
+            return;
+          }
+          const ts = terminateTaskId(id);
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify({ ok: true, id, terminatedAtMs: ts, terminatedAt: fmtHHmm(ts), serverTime: Date.now() }));
+        } catch (e) {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify({ ok: false, error: 'bad json' }));
+        }
+      });
       return;
     }
     if (url.pathname === '/api/state' || url.pathname === '/state.json') {
@@ -1341,6 +1442,7 @@ function cleanupTiedBrowser() {
 }
 
 async function main() {
+  loadTerminated();
   loadObservations();
   fs.mkdirSync(TASKS_DIR, { recursive: true });
   let browserPath = null;

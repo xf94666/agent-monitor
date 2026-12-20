@@ -123,6 +123,8 @@ function clientIp(req) {
 const META_FILE = path.join(DATA_DIR, 'meta.json');
 const TASKS_DIR = path.join(DATA_DIR, 'tasks');
 const TOMBSTONES_FILE = path.join(DATA_DIR, 'tombstones.json');
+const TERMINATED_FILE = path.join(DATA_DIR, 'terminated.json');
+const TERMINATED_LIMIT = 1000;
 const STORE_VERSION = 2;
 const TOMBSTONE_LIMIT = 2000;
 const BATCH_HISTORY_LIMIT = 100;
@@ -150,7 +152,57 @@ function metaOfSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== 'object') return {};
   const copy = { ...snapshot };
   delete copy.tasks;
+  delete copy.terminated;
   return copy;
+}
+function overlayTerminatedTask(task, ts) {
+  if (!task || typeof task !== 'object') return task;
+  return { ...task, status: 'terminated', stalled: false, stalledAtMs: null, terminated: true, terminatedAtMs: ts };
+}
+function terminatedPayload() {
+  return Object.fromEntries([...store.terminated.entries()].slice(-500));
+}
+function persistTerminated() {
+  try {
+    atomicWriteJson(TERMINATED_FILE, { version: 1, updatedAt: Date.now(), tasks: Object.fromEntries(store.terminated) });
+  } catch (e) { console.error('[agent-monitor-cloud] 写 terminated.json 失败：' + (e && e.message || e)); }
+}
+function mergeTerminated(input) {
+  if (!input || typeof input !== 'object') return false;
+  const src = input.tasks && typeof input.tasks === 'object' ? input.tasks : input;
+  let changed = false;
+  for (const [id, ts] of Object.entries(src)) {
+    const key = String(id || '').trim();
+    const n = Number(ts);
+    if (!key || !Number.isFinite(n) || n <= 0) continue;
+    if (!store.terminated.has(key)) { store.terminated.set(key, n); changed = true; }
+  }
+  if (store.terminated.size > TERMINATED_LIMIT) {
+    const keep = [...store.terminated.entries()].sort((a, b) => b[1] - a[1]).slice(0, TERMINATED_LIMIT);
+    store.terminated = new Map(keep);
+  }
+  if (changed) persistTerminated();
+  return changed;
+}
+function terminateCloudTask(id, ts) {
+  const key = String(id || '').trim();
+  if (!key) return { ok: false, changed: false };
+  let changed = false;
+  if (!store.terminated.has(key)) { store.terminated.set(key, ts); persistTerminated(); }
+  const rec = store.tasks.get(key);
+  if (rec && rec.task && rec.task.status !== 'terminated') {
+    const nextRev = store.rev + 1;
+    const task = overlayTerminatedTask(rec.task, store.terminated.get(key) || ts);
+    const next = { rev: nextRev, hash: taskHash(task), task };
+    store.tasks.set(key, next);
+    atomicWriteJson(taskFilePath(key), { id: key, ...next });
+    store.rev = nextRev;
+    store.receivedAt = store.receivedAt || Date.now();
+    writeMeta();
+    writeLegacyState(snapshotFromStore());
+    changed = true;
+  }
+  return { ok: true, changed, rev: store.rev, terminatedAtMs: store.terminated.get(key) || ts };
 }
 
 function createEmptyStore() {
@@ -161,6 +213,7 @@ function createEmptyStore() {
     meta: {},
     tasks: new Map(),
     tombstones: new Map(),
+    terminated: new Map(),
     minRetainedRev: 0,
     recentBatches: [],
   };
@@ -215,6 +268,7 @@ function snapshotFromStore() {
   return {
     ...store.meta,
     updatedAt: store.receivedAt || 0,
+    terminated: Object.fromEntries(store.terminated),
     tasks: [...store.tasks.values()].map((rec) => rec.task),
   };
 }
@@ -241,6 +295,14 @@ function loadStore() {
         }
         if (Number(tb.minRetainedRev) > 0) fresh.minRetainedRev = Math.max(fresh.minRetainedRev, Number(tb.minRetainedRev));
       } catch (e) { /* tombstones 文件缺失或损坏时按空处理 */ }
+      try {
+        const tf = JSON.parse(fs.readFileSync(TERMINATED_FILE, 'utf8')) || {};
+        const tm = tf.tasks && typeof tf.tasks === 'object' ? tf.tasks : (tf.ids && typeof tf.ids === 'object' ? tf.ids : {});
+        for (const [id, ts] of Object.entries(tm)) {
+          const n = Number(ts);
+          if (id && Number.isFinite(n) && n > 0) fresh.terminated.set(String(id), n);
+        }
+      } catch (e) { /* terminated.json 缺失或损坏按空处理 */ }
       let files = [];
       try { files = fs.readdirSync(TASKS_DIR).filter((f) => f.endsWith('.json')); } catch (e) {}
       for (const file of files) {
@@ -306,15 +368,17 @@ function writeLegacyState(snapshot) {
 function applyFullSnapshot(snapshot) {
   const now = Date.now();
   const nextRev = store.rev + 1;
+  mergeTerminated(snapshot.terminated);
   const incoming = new Map();
   const seen = new Set();
   const tasks = snapshot.tasks.slice(0, 500);
   for (let i = 0; i < tasks.length; i++) {
-    const task = tasks[i];
+    let task = tasks[i];
     if (!task || typeof task !== 'object') continue;
     const id = String(task.id || task.taskId || ('task-' + (i + 1)));
     if (seen.has(id)) continue;
     seen.add(id);
+    if (store.terminated.has(id)) task = overlayTerminatedTask(task, store.terminated.get(id));
     incoming.set(id, task);
   }
   let changed = 0;
@@ -347,7 +411,7 @@ function applyFullSnapshot(snapshot) {
   pruneTombstones();
   writeMeta();
   persistTombstones();
-  const outSnapshot = { ...store.meta, updatedAt: now, tasks: [...store.tasks.values()].map((rec) => rec.task) };
+  const outSnapshot = { ...snapshotFromStore(), updatedAt: now };
   writeLegacyState(outSnapshot);
   return {
     receivedAt: now,
@@ -356,6 +420,7 @@ function applyFullSnapshot(snapshot) {
     epoch: store.epoch,
     changed,
     removed,
+    terminated: terminatedPayload(),
   };
 }
 
@@ -371,6 +436,7 @@ function applyDelta(body) {
       epoch: store.epoch,
       receivedAt: store.receivedAt,
       taskCount: store.tasks.size,
+      terminated: terminatedPayload(),
     };
   }
   const upserts = Array.isArray(body.upsert) ? body.upsert.slice(0, 500) : [];
@@ -382,10 +448,14 @@ function applyDelta(body) {
     const id = String(task.id || task.taskId || ('task-' + (i + 1)));
     incoming.set(id, task);
   }
-  const incomingMeta = body.meta && typeof body.meta === 'object' ? body.meta : null;
+  const incomingMetaRaw = body.meta && typeof body.meta === 'object' ? body.meta : null;
+  if (incomingMetaRaw && incomingMetaRaw.terminated) mergeTerminated(incomingMetaRaw.terminated);
+  let incomingMeta = null;
+  if (incomingMetaRaw) { incomingMeta = { ...incomingMetaRaw }; delete incomingMeta.terminated; }
 
   const changedTasks = [];
-  for (const [id, task] of incoming) {
+  for (const [id, rawTask] of incoming) {
+    const task = store.terminated.has(id) ? overlayTerminatedTask(rawTask, store.terminated.get(id)) : rawTask;
     const hash = taskHash(task);
     const existing = store.tasks.get(id);
     if (!existing || existing.hash !== hash) changedTasks.push({ id, task, hash });
@@ -411,6 +481,7 @@ function applyDelta(body) {
       receivedAt: store.receivedAt,
       taskCount: store.tasks.size,
       changed: 0,
+      terminated: terminatedPayload(),
     };
   }
 
@@ -445,12 +516,16 @@ function applyDelta(body) {
     taskCount: store.tasks.size,
     upserted: changedTasks.length,
     deleted,
+    terminated: terminatedPayload(),
   };
 }
 
 loadStore();
 if (!fs.existsSync(TOMBSTONES_FILE)) {
   try { persistTombstones(); } catch (e) {}
+}
+if (!fs.existsSync(TERMINATED_FILE)) {
+  try { persistTerminated(); } catch (e) {}
 }
 
 // ── 统一账号校验 ─────────────────────────────────────────────
@@ -546,7 +621,7 @@ async function handle(req, res) {
     if (authErr) return sendJson(res, authErr.code, { ok: false, error: authErr.error });
     lastSeenAt = Date.now();
     req.resume();
-    return sendJson(res, 200, { ok: true, receivedAt: lastSeenAt, serverTime: Date.now(), epoch: store.epoch, rev: store.rev });
+    return sendJson(res, 200, { ok: true, receivedAt: lastSeenAt, serverTime: Date.now(), epoch: store.epoch, rev: store.rev, terminated: terminatedPayload() });
   }
 
   // 本机 monitor 推送快照或增量
@@ -584,7 +659,25 @@ async function handle(req, res) {
       taskCount: saved.taskCount,
       rev: saved.rev,
       epoch: saved.epoch,
+      terminated: saved.terminated || terminatedPayload(),
     });
+  }
+
+  // 手机端手动终止任务：记录终止 ID，并立即把云端对应任务置为 terminated
+  if (p === '/api/v1/terminate') {
+    if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method not allowed' });
+    const user = await verifyToken(bearer(req));
+    if (!user) return sendJson(res, 401, { ok: false, error: '请先登录', code: 'unauthorized' });
+    let body;
+    try { body = JSON.parse((await readBody(req)).toString('utf8')) || {}; }
+    catch (e) { return sendJson(res, 400, { ok: false, error: 'bad json' }); }
+    const id = String(body.id || '').trim().slice(0, 200);
+    if (!id) return sendJson(res, 400, { ok: false, error: 'task id required' });
+    if (!store.tasks.has(id)) return sendJson(res, 404, { ok: false, error: '任务不存在或已结束' });
+    const ts = Date.now();
+    const out = terminateCloudTask(id, ts);
+    lastSeenAt = lastSeenAt || Date.now();
+    return sendJson(res, 200, { ok: true, id, rev: store.rev, epoch: store.epoch, serverTime: Date.now(), terminatedAtMs: out.terminatedAtMs, changed: out.changed });
   }
 
   // 手机端接口：登录 / 登出 / 当前账号 / 改密，统一转发到账号中心

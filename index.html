@@ -50,6 +50,14 @@
   .badge.waiting, .badge.planning, .badge.completing { color: #ffd08a; border-color: #61471c; background: #2b2112; }
   .badge.error { color: #ff9d9d; border-color: #6b2a2a; background: #2c1515; }
   .badge.stalled { color: #ffbd7a; border-color: #714715; background: #2d1d0d; }
+  .term-row { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .term-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 14px; border: 1px solid #9a3333; border-radius: 10px; background: transparent; color: var(--danger); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .term-btn:hover { background: rgba(255, 107, 107, .12); }
+  .term-btn:disabled { opacity: .55; cursor: default; }
+  .term-btn.is-confirm { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .term-btn.is-cancel { border-color: var(--line); color: var(--muted); background: transparent; }
+  .term-hint { font-size: 12px; color: var(--muted); }
+  .term-err { font-size: 12px; color: var(--danger); }
   body[data-theme="light"] .badge.running, body[data-theme="light"] .badge.completed { color: #087a64; border-color: #a8e4d5; background: #e3f7f2; }
   body[data-theme="light"] .badge.waiting, body[data-theme="light"] .badge.planning, body[data-theme="light"] .badge.completing { color: #93600f; border-color: #f1c98a; background: #fff3dc; }
   body[data-theme="light"] .badge.error { color: #b42323; border-color: #f1b4b4; background: #fdecec; }
@@ -210,8 +218,12 @@
 <script>
   const $ = (id) => document.getElementById(id);
   const ACTIVE = new Set(['planning', 'running', 'waiting', 'completing']);
-  const STATUS_TEXT = { planning: '准备中', running: '正在做', waiting: '卡住了', completing: '收尾中', completed: '已完成', stalled: '已中断', error: '出错了' };
+  const STATUS_TEXT = { planning: '准备中', running: '正在做', waiting: '卡住了', completing: '收尾中', completed: '已完成', stalled: '已中断', error: '出错了', terminated: '已终止' };
+  const isTerminatedTask = (t) => !!(t && (t.status === 'terminated' || t.terminated === true));
   let lastSig = '';
+  let confirmTermId = '';
+  let terminatingId = '';
+  let terminateError = '';
   const themeBtn = $('themeBtn');
 
   function applyTheme(theme) {
@@ -829,7 +841,9 @@
 
     // 最多 1 个精简提示 tag
     let warnTag = '';
-    if (t.stalled) warnTag = '<span class="tag warn">超过 3 分钟未更新，已中断</span>';
+    const noProgress = !!t.noProgress && !t.stalled;
+    if (t.stalled) warnTag = '<span class="tag warn">长时间无更新，已中断</span>';
+    else if (noProgress) warnTag = '<span class="tag warn">超过 3 分钟无新进度，仍在进行中</span>';
     else if (stale) warnTag = '<span class="tag warn">超过 45 秒未更新</span>';
     else if (t.autoClosed) warnTag = '<span class="tag warn">长时间无进展，已按收尾显示</span>';
 
@@ -919,6 +933,13 @@
 
       <div class="section-title">业务动态</div>
       <ul class="timeline">${timelineHtml}</ul>
+      ${t.status !== 'completed' && !isTerminatedTask(t) ? (() => {
+        const tid = String(t.id);
+        const isConfirm = confirmTermId === tid;
+        const busy = terminatingId === tid;
+        if (!isConfirm) return `<div class="term-row"><button class="term-btn" type="button" data-terminate="${escapeHtml(tid)}"${busy ? ' disabled' : ''}>终止任务</button></div>`;
+        return `<div class="term-row"><button class="term-btn is-cancel" type="button" data-terminate-cancel="${escapeHtml(tid)}"${busy ? ' disabled' : ''}>取消</button><button class="term-btn is-confirm" type="button" data-terminate-confirm="${escapeHtml(tid)}"${busy ? ' disabled' : ''}>${busy ? '终止中…' : '确认终止'}</button><span class="term-hint">终止后从列表隐藏，并同步到云端与手机</span>${terminateError && confirmTermId === tid ? `<span class="term-err" role="alert">${escapeHtml(terminateError)}</span>` : ''}</div>`;
+      })() : ''}
     </article>`;
   }
 
@@ -949,7 +970,7 @@
   }
 
   function render(payload) {
-    const allTasks = Array.isArray(payload.tasks) ? payload.tasks : [];
+    const allTasks = (Array.isArray(payload.tasks) ? payload.tasks : []).filter((t) => !isTerminatedTask(t));
     const errors = Array.isArray(payload.errors) ? payload.errors : [];
     const active = allTasks.filter((t) => ACTIVE.has(t.status));
     const stalled = allTasks.filter((t) => t.status === 'stalled')
@@ -987,7 +1008,7 @@
       } else {
         html += active.map((t) => taskHtml(t, { serverTime: payload.serverTime })).join('');
         if (stalled.length) {
-          html += `<div class="recent-note">${stalled.length} 个任务超过 3 分钟未更新，已标记为“已中断”（下面保留未完成步骤；对话恢复写入后会自动变回进行中）。</div>`;
+          html += `<div class="recent-note">${stalled.length} 个任务长时间无更新且无活跃心跳，已标记为“已中断”（下面保留未完成步骤；手动终止后隐藏，恢复写入后会自动变回进行中）。</div>`;
           html += stalled.map((t) => taskHtml(t, { serverTime: payload.serverTime })).join('');
         }
         if (completed.length) {
@@ -1011,14 +1032,46 @@
   }
 
   function updateOverview(payload) {
-    const allTasks = Array.isArray(payload && payload.tasks) ? payload.tasks : [];
+    const allTasks = (Array.isArray(payload && payload.tasks) ? payload.tasks : []).filter((t) => !isTerminatedTask(t));
     const active = allTasks.filter((t) => ACTIVE.has(t.status));
     const stalled = allTasks.filter((t) => t.status === 'stalled');
+    const noProgress = active.filter((t) => t.noProgress === true).length;
     const staleCount = active.filter((t) => Date.now() - Number(t.fileMtime || t.updatedAt || 0) > 45000).length;
     let warn = '';
     if (stalled.length) warn += ` · ${stalled.length} 个已中断`;
+    if (noProgress) warn += ` · ${noProgress} 个长时间无进展`;
     if (staleCount) warn += ` · <span class="stale">${staleCount} 个超过 45 秒未更新</span>`;
     $('overview').innerHTML = `<b>${active.length}</b> 个进行中${warn}`;
+  }
+
+  function terminateTask(id) {
+    if (!id || terminatingId) return;
+    terminatingId = String(id);
+    terminateError = '';
+    lastSig = '';
+    if (lastPayload) render(lastPayload);
+    fetch('/api/terminate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: String(id) }),
+      signal: AbortSignal.timeout(10000),
+    }).then((r) => r.json().catch(() => ({})).then((j) => ({ status: r.status, j })))
+      .then((res) => {
+        if (!(res.status === 200 && res.j && res.j.ok)) throw new Error((res.j && res.j.error) || ('HTTP ' + res.status));
+        confirmTermId = '';
+        terminatingId = '';
+        terminateError = '';
+        lastEtag = '';
+        lastRevision = '';
+        lastSig = '';
+        refresh();
+      })
+      .catch((e) => {
+        terminatingId = '';
+        terminateError = (e && e.message) || '终止失败，请重试';
+        lastSig = '';
+        if (lastPayload) render(lastPayload);
+      });
   }
 
   // ---- 连接状态与自动重连 ----
@@ -1131,6 +1184,21 @@
       })
       .finally(() => { inFlight = false; });
   }
+
+  const tasksRoot = $('tasks');
+  if (tasksRoot) tasksRoot.addEventListener('click', (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('[data-terminate],[data-terminate-confirm],[data-terminate-cancel]') : null;
+    if (!btn) return;
+    if (btn.hasAttribute('data-terminate-cancel')) {
+      confirmTermId = ''; terminateError = '';
+      lastSig = ''; if (lastPayload) render(lastPayload);
+    } else if (btn.hasAttribute('data-terminate')) {
+      confirmTermId = btn.getAttribute('data-terminate') || ''; terminateError = '';
+      lastSig = ''; if (lastPayload) render(lastPayload);
+    } else if (btn.hasAttribute('data-terminate-confirm')) {
+      terminateTask(btn.getAttribute('data-terminate-confirm') || '');
+    }
+  });
 
   const refreshBtn = $('refreshBtn');
   refreshBtn.addEventListener('click', () => {

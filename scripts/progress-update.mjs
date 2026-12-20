@@ -89,6 +89,9 @@ function main() {
   if (args['complete-task']) {
     if (!task.steps.every((s) => s && s.status === 'done')) throw new Error('仍有步骤未完成，不能 --complete-task');
     task.status = 'completed';
+  } else if (!args['task-status'] && task.status !== 'completed' && task.status !== 'error'
+    && task.steps.length > 0 && task.steps.every((s) => s && s.status === 'done')) {
+    task.status = 'completed';
   }
 
   const history = Array.isArray(task.history) ? task.history : [];

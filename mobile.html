@@ -79,7 +79,7 @@
   .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(18, 183, 106, .15); }
 
   /* ---------- 统一登录过渡卡（05/06/07） ---------- */
-  .flow-wrap { min-height: 100dvh; padding: 18px 16px 20px; }
+  .flow-wrap { min-height: 100dvh; max-width: 460px; margin: 0 auto; padding: 18px 16px 20px; }
   .flow-status-line { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-2); margin-bottom: 16px; }
   .flow-status-line .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
   .flow-status-line .sep { color: var(--line); }
@@ -177,18 +177,25 @@
 
   /* ---------- 整体进度概览卡 ---------- */
   .overview-card { background: var(--card); border-radius: 22px; padding: 12px 14px; box-shadow: var(--shadow); }
-  .ov-header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .ov-header { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
   .ov-eyebrow { font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
   .ov-header .pill { margin-left: auto; height: 22px; font-size: 12px; }
-  .ov-title { margin: 2px 0 8px; font-size: 16.5px; line-height: 1.35; font-weight: 700; color: var(--title); overflow-wrap: anywhere; }
+  .ov-title { margin: 2px 0 6px; font-size: 16.5px; line-height: 1.35; font-weight: 700; color: var(--title); overflow-wrap: anywhere; }
+  .ov-tasks-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 11.5px; color: var(--faint); }
+  .ov-tasks-head b { font-size: 12px; font-weight: 700; color: var(--text-2); }
   .ov-tasks { display: flex; gap: 6px; margin: 0 0 10px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
   .ov-tasks::-webkit-scrollbar { display: none; }
   .ov-task {
-    flex: 1 0 128px; max-width: 200px; min-height: 44px; padding: 6px 10px;
+    flex: 0 0 124px; min-width: 0; min-height: 44px; padding: 6px 9px;
     border: 1px solid var(--line); border-radius: 12px; background: var(--field-bg);
     color: var(--text-2); font-size: 12px; font-weight: 600; text-align: left; cursor: pointer;
     display: flex; align-items: center; gap: 6px;
   }
+  .ov-task-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--faint); }
+  .ov-task-dot.running, .ov-task-dot.planning, .ov-task-dot.completing { background: var(--accent); }
+  .ov-task-dot.completed { background: var(--green); }
+  .ov-task-dot.stalled, .ov-task-dot.error { background: var(--red); }
+  .ov-task-dot.waiting, .ov-task-dot.pending, .ov-task-dot.noprogress { background: var(--amber); }
   .ov-task .ov-task-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ov-task .ov-task-pct { flex: none; font-size: 11px; color: var(--faint); }
   .ov-task.active { background: var(--accent-soft); border-color: rgba(10, 132, 255, .35); color: var(--accent); }
@@ -280,6 +287,19 @@
     min-height: 44px; margin-top: 8px; border: none; border-radius: 14px;
     background: var(--field-bg); font-size: 14px; color: var(--text-2); cursor: pointer;
   }
+  .term-row { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .term-actions { display: flex; gap: 8px; }
+  .term-btn {
+    display: flex; align-items: center; justify-content: center; width: 100%;
+    min-height: 44px; padding: 0 14px; border: 1.5px solid var(--red); border-radius: 14px;
+    background: var(--card); color: var(--red); font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .term-btn:disabled { opacity: .55; cursor: default; }
+  .term-btn.is-confirm { background: var(--red); color: #fff; }
+  .term-btn.is-cancel { border-color: var(--line); color: var(--text-2); background: var(--field-bg); }
+  .term-hint { font-size: 12.5px; line-height: 1.45; color: var(--text-2); text-align: center; }
+  .term-err { font-size: 12.5px; line-height: 1.45; color: var(--red); text-align: center; }
+  .pill-terminated { background: var(--gray-soft); color: var(--text-2); }
   .detail { margin-top: 8px; display: flex; flex-direction: column; gap: 0; }
   .step { padding: 12px 0; border-top: 1px solid var(--divider); }
   .step:first-child { border-top: none; }
@@ -390,25 +410,33 @@
     }
     .app { padding: 22px 24px 16px; gap: 12px; }
     .content-grid, .list-col { gap: 12px; }
-    #list { gap: 12px; }
+    .ov-task { flex-basis: 148px; }
     .me-page { padding: 24px 24px 28px; }
     .who-foot { padding: 10px 24px 22px; }
     .tabbar { padding-left: 24px; padding-right: 24px; }
   }
 
+  /* ---------- 响应式：平板竖屏（双列任务卡） ---------- */
+  @media (min-width: 700px) {
+    #list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; align-items: start; }
+    .empty-card { grid-column: 1 / -1; }
+  }
+
   /* ---------- 响应式：平板横屏 / 桌面 ---------- */
   @media (min-width: 960px) {
+    body { background: #E9EDF3; }
     #appView {
       max-width: 1200px; flex-direction: row;
-      border: 0; box-shadow: none;
+      border: 0; box-shadow: 0 0 0 1px rgba(17, 24, 39, .04), 0 24px 64px rgba(17, 24, 39, .08);
     }
     .tabbar {
       order: -1; width: 96px; flex: 0 0 96px;
       flex-direction: column; justify-content: flex-start; gap: 10px;
-      padding: 20px 12px; border-top: 0; border-right: 1px solid var(--line);
+      padding: 20px 10px; border-top: 0; border-right: 1px solid var(--line);
       background: var(--card);
     }
     .tab-item { flex: none; min-height: 64px; border-radius: 16px; }
+    .tab-item svg { width: 24px; height: 24px; }
     #progressView { flex: 1; min-width: 0; }
     .app { padding: 22px 28px 20px; gap: 14px; }
     .header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 18px; }
@@ -419,8 +447,8 @@
       display: grid; grid-template-columns: minmax(280px, 330px) minmax(0, 1fr);
       gap: 18px; align-items: start;
     }
-    .overview-col { position: sticky; top: 0; }
-    #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; align-items: start; }
+    .overview-col { position: sticky; top: 4px; }
+    #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; align-items: start; }
     .me-page { padding: 28px 32px 32px; }
     .me-page > * { width: 100%; max-width: 720px; margin-left: auto; margin-right: auto; }
     .who-foot { padding: 8px 28px 22px; }
@@ -579,9 +607,14 @@
   var USR = 'agent_monitor_user_v1';
   var STATUS = {
     planning: ['规划中', 'pill-plan'], running: ['进行中', 'pill-running'], waiting: ['等待中', 'pill-wait'],
-    completing: ['收尾中', 'pill-running'], completed: ['已完成', 'pill-done'], stalled: ['已中断', 'pill-stalled'], error: ['异常', 'pill-err']
+    completing: ['收尾中', 'pill-running'], completed: ['已完成', 'pill-done'], stalled: ['已中断', 'pill-stalled'], error: ['异常', 'pill-err'],
+    terminated: ['已终止', 'pill-terminated']
   };
   var ACTIVE = { planning: 1, running: 1, waiting: 1, completing: 1 };
+  function isTerminatedTask(t) { return !!(t && (t.status === 'terminated' || t.terminated === true)); }
+  function visibleTasks(raw) {
+    return (Array.isArray(raw) ? raw : []).filter(function (t) { return t && !isTerminatedTask(t); });
+  }
   // 服务端 3 分钟无更新且无活跃 runs 心跳即标记 stalled；客户端仅作兜底，不使用 45 秒硬编码。
   var STALL_FALLBACK_MS = 3 * 60000;
   var ONE_MIN_MS = 60000;
@@ -592,11 +625,15 @@
   var user = null;
   var data = null;
   var lastSig = '';
+  var selectedTaskId = '';
   // 增量同步状态：stateRev/stateEpoch 为 null/空表示旧服务端或尚未拿到完整基线（走全量轮询）。
   var stateRev = null;
   var stateEpoch = '';
   var stateEtag = '';
   var expanded = {};
+  var confirmTermId = '';
+  var terminatingId = '';
+  var terminateError = '';
   var failCount = 0;
   var pollTimer = null;
   var tickTimer = null;
@@ -699,13 +736,14 @@
     return /over-big/.test(cls) ? 'step-over over-big' : 'step-over';
   }
 
-  // 已中断：优先服务端 status==='stalled' / stalled===true；字段缺失时按 3 分钟阈值兜底。
+  // 已中断：以服务端判定为准（status==='stalled' / stalled===true），客户端不再按更新时间自行判中断。
   function isStalledTask(t, now) {
     if (!t) return false;
-    if (t.status === 'stalled' || t.stalled === true) return true;
-    if (!ACTIVE[t.status]) return false;
-    if (t.updatedAt && now - Number(t.updatedAt) > STALL_FALLBACK_MS) return true;
-    return false;
+    return t.status === 'stalled' || t.stalled === true;
+  }
+  function isNoProgressTask(t) {
+    if (!t || isTerminatedTask(t) || isStalledTask(t)) return false;
+    return t.noProgress === true || (ACTIVE[t.status] && Number(t.noProgressSinceMs) > 0);
   }
 
   // ── 统一时间模型（口径与 index.html computeTimeModel 完全一致）──────────────
@@ -795,16 +833,45 @@
     return 'conic-gradient(var(--green) 0 ' + a1 + '%, var(--accent) ' + a1 + '% ' + a2 + '%, var(--red) ' + a2 + '% ' + a3 + '%, var(--amber) ' + a3 + '% 100%)';
   }
 
-  // 当前主任务：优先 running/planning/completing，其次 waiting，再 stalled，最后第一个任务。
+  function byUpdatedDesc(a, b) {
+    return (Number(b && b.updatedAt) || 0) - (Number(a && a.updatedAt) || 0);
+  }
+  // 当前主任务：优先 running/planning/completing，其次 waiting，再 stalled，最后最近更新的任务。
   function pickPrimaryTask(tasks, now) {
+    tasks = Array.isArray(tasks) ? tasks : [];
     var order = { running: 0, planning: 1, completing: 2, waiting: 3 };
     var actives = tasks.filter(function (t) { return ACTIVE[t.status]; });
     if (actives.length) {
-      return actives.slice().sort(function (a, b) { return (order[a.status] == null ? 9 : order[a.status]) - (order[b.status] == null ? 9 : order[b.status]); })[0];
+      return actives.slice().sort(function (a, b) {
+        var d = (order[a.status] == null ? 9 : order[a.status]) - (order[b.status] == null ? 9 : order[b.status]);
+        return d || byUpdatedDesc(a, b);
+      })[0];
     }
-    var stalled = tasks.find(function (t) { return isStalledTask(t, now); });
+    var stalled = tasks.filter(function (t) { return isStalledTask(t, now); }).sort(byUpdatedDesc)[0];
     if (stalled) return stalled;
-    return tasks[0] || null;
+    return tasks.slice().sort(byUpdatedDesc)[0] || null;
+  }
+  function taskPercent(t) {
+    var raw = leafSteps(t);
+    var leaves = raw.filter(function (s) { return !isSupervisorStep(s); });
+    if (raw.length && !leaves.length) return null;
+    if (leaves.length) {
+      var done = leaves.filter(function (s) { return s.status === 'done'; }).length;
+      return Math.round(done / leaves.length * 100);
+    }
+    return Math.max(0, Math.min(100, Number(t && t.percent) || 0));
+  }
+  function overviewTaskList(tasks, primary) {
+    var out = [];
+    var seen = {};
+    function add(t) {
+      if (!t || t.id == null || seen[String(t.id)]) return;
+      seen[String(t.id)] = 1;
+      out.push(t);
+    }
+    add(primary);
+    tasks.slice().sort(byUpdatedDesc).forEach(function (t) { if (out.length < 6) add(t); });
+    return out;
   }
 
   function clearFlowTimer() {
@@ -847,6 +914,8 @@
     }
     if (isMe) renderMe(data || { user: user || {} });
     try {
+      if (progress) progress.scrollTop = 0;
+      if (me) me.scrollTop = 0;
       if (document.documentElement) document.documentElement.scrollTop = 0;
       if (document.body) document.body.scrollTop = 0;
     } catch (e) {}
@@ -867,7 +936,7 @@
     lastSig = '';
   }
   function clearAuth() {
-    token = ''; user = null; data = null; lastSig = '';
+    token = ''; user = null; data = null; lastSig = ''; selectedTaskId = '';
     resetSyncState();
     try { localStorage.removeItem(TOK); localStorage.removeItem(USR); } catch (e) {}
   }
@@ -1258,8 +1327,8 @@
     return '<span class="item-timing ' + ov + '">' + esc(parts.join(' · ')) + '</span>';
   }
 
-  // ── 概览卡渲染（当前主任务 + 统一时间模型）──────────────
-  function renderOverview(t, now, serverTime) {
+  // ── 概览卡渲染（当前查看任务 + 最近任务切换 + 统一时间模型）──────────────
+  function renderOverview(t, now, serverTime, tasks, primary) {
     var box = $('overview');
     if (!box) return;
     box.dataset.role = 'overview-card';
@@ -1267,6 +1336,11 @@
       box.innerHTML = '<div class="ov-empty">暂无任务</div><div class="ov-empty-sub">等待任务数据同步</div>';
       return;
     }
+    var prevTasks = box.querySelector && box.querySelector('.ov-tasks');
+    var prevScroll = prevTasks ? prevTasks.scrollLeft : 0;
+    var stalled = isStalledTask(t, now);
+    var noProg = isNoProgressTask(t);
+    var st = STATUS[t.status] || [t.status || '未知', 'pill-plan'];
     var model = computeTimeModel(t, { leaves: leafSteps(t) }, now, serverTime);
     var segs = model.segs;
     var segTotal = Math.max(0, segs.doneMs + segs.doingMs + segs.blockedMs + segs.pendingMs);
@@ -1277,6 +1351,26 @@
     var total = model.totalMs == null ? '—' : '共 ' + fmtLeftMin(model.totalMs);
 
     var html = '';
+    html += '<div class="ov-header"><span class="ov-eyebrow">当前任务</span>';
+    html += '<span class="pill ' + (stalled ? 'pill-stalled' : noProg ? 'pill-wait' : st[1]) + '" data-role="ov-status">' + esc(stalled ? '已中断' : noProg ? '长时间无进展' : st[0]) + '</span></div>';
+    html += '<h2 class="ov-title" data-role="ov-title">' + esc(t.title || '（无标题）') + '</h2>';
+    if (Array.isArray(tasks) && tasks.length > 1) {
+      var recent = overviewTaskList(tasks, primary || pickPrimaryTask(tasks, now) || t);
+      html += '<div class="ov-tasks-head"><b>最近任务</b><span>点选切换</span></div>';
+      html += '<div class="ov-tasks" role="tablist" aria-label="最近任务" data-role="ov-tasks">';
+      recent.forEach(function (x) {
+        var xStalled = isStalledTask(x, now);
+        var xNoProg = isNoProgressTask(x);
+        var xp = taskPercent(x);
+        var active = String(x.id) === String(t.id);
+        var dotClass = xStalled ? 'stalled' : xNoProg ? 'noprogress' : (x.status || 'pending');
+        html += '<button type="button" class="ov-task' + (active ? ' active' : '') + '" data-ov-task="' + esc(x.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(x.title || '（无标题）') + '">';
+        html += '<span class="ov-task-dot ' + esc(dotClass) + '"></span>';
+        html += '<span class="ov-task-name">' + esc(x.title || '（无标题）') + '</span>';
+        html += '<span class="ov-task-pct">' + (xp == null ? '—' : xp + '%') + '</span></button>';
+      });
+      html += '</div>';
+    }
     html += '<div class="overview-row1">';
     html += '<div class="metric-col" data-role="metric-used"><span class="metric-label">已用</span><span class="metric-value" data-role="metric-used-value">' + esc(used) + '</span></div>';
     html += '<div class="metric-col" data-role="metric-remaining"><span class="metric-label">剩余时间</span><span class="metric-value remaining" data-role="metric-remaining-value">' + esc(remain) + '</span></div>';
@@ -1304,6 +1398,8 @@
     html += '</div>';
     html += '</div>';
     box.innerHTML = html;
+    var nextTasks = box.querySelector && box.querySelector('.ov-tasks');
+    if (nextTasks && prevScroll) nextTasks.scrollLeft = prevScroll;
   }
 
   function renderCard(t, now) {
@@ -1317,11 +1413,12 @@
     var blocked = leaves.filter(function (s) { return s.status === 'blocked'; });
     var active = !!ACTIVE[t.status];
     var stalled = isStalledTask(t, now);
+    var noProg = isNoProgressTask(t);
     var st = STATUS[t.status] || [t.status || '未知', 'pill-plan'];
     var pct = total ? Math.round(done / total * 100) : (active ? null : Math.max(0, Math.min(100, Number(t.percent) || 0)));
     var open = !!expanded[t.id];
     var html = '<article class="card" data-id="' + esc(t.id) + '" data-role="task-card">';
-    html += '<div class="card-top"><span class="pill ' + st[1] + '">' + esc(stalled ? '已中断' : st[0]) + '</span>';
+    html += '<div class="card-top"><span class="pill ' + (stalled ? 'pill-stalled' : noProg ? 'pill-wait' : st[1]) + '">' + esc(stalled ? '已中断' : noProg ? '长时间无进展' : st[0]) + '</span>';
     html += '<span class="proj">' + esc(t.project || t.conversation || '') + '</span>';
     html += '<span class="upd">' + esc(t.updatedAt ? rel(t.updatedAt, now) + '更新' : '') + '</span></div>';
     html += '<h3>' + esc(t.title || '（无标题）') + '</h3>';
@@ -1353,6 +1450,22 @@
       html += '<div class="blocked-box">阻塞：' + blocked.map(function (s) { return esc((s.agent ? s.agent + ' · ' : '') + (s.title || '') + (s.note ? '（' + s.note + '）' : '')); }).join('；') + '</div>';
     }
     if (total) html += '<button class="toggle" type="button" data-toggle="' + esc(t.id) + '">' + (open ? '收起步骤 ▴' : '展开步骤 ▾') + '</button>';
+    if (t.status !== 'completed' && !isTerminatedTask(t)) {
+      var tid = String(t.id);
+      var isConfirm = confirmTermId === tid;
+      var busy = terminatingId === tid;
+      html += '<div class="term-row" data-role="terminate-row">';
+      if (isConfirm) {
+        html += '<div class="term-actions">' +
+          '<button class="term-btn is-cancel" type="button" data-terminate-cancel="' + esc(tid) + '"' + (busy ? ' disabled' : '') + '>取消</button>' +
+          '<button class="term-btn is-confirm" type="button" data-terminate-confirm="' + esc(tid) + '"' + (busy ? ' disabled' : '') + '>' + (busy ? '终止中…' : '确认终止') + '</button>' +
+          '</div><div class="term-hint">终止后该任务会从列表隐藏，电脑端同步生效（不删除原始任务记录）</div>';
+        if (terminateError && confirmTermId === tid) html += '<div class="term-err" role="alert">' + esc(terminateError) + '</div>';
+      } else {
+        html += '<button class="term-btn" type="button" data-terminate="' + esc(tid) + '"' + (busy ? ' disabled' : '') + '>终止任务</button>';
+      }
+      html += '</div>';
+    }
     if (open) {
       html += '<div class="detail">';
       var order = { doing: 0, blocked: 1, pending: 2, done: 3 };
@@ -1423,13 +1536,20 @@
   function renderAll(j) {
     var now = j.serverTime || Date.now();
     var s = j.state;
-    var tasks = s && Array.isArray(s.tasks) ? s.tasks : [];
-    var active = s && typeof s.activeCount === 'number' ? s.activeCount : tasks.filter(function (t) { return ACTIVE[t.status]; }).length;
+    var tasks = sortTaskList(visibleTasks(s && Array.isArray(s.tasks) ? s.tasks : []).slice());
+    var active = tasks.filter(function (t) { return ACTIVE[t.status]; }).length;
+    if (s && typeof s.activeCount === 'number') active = s.activeCount;
     var stalledCount = tasks.filter(function (t) { return isStalledTask(t, now); }).length;
+    var noProgCount = tasks.filter(function (t) { return isNoProgressTask(t); }).length;
     var stats = $('headerStats');
-    if (stats) stats.textContent = tasks.length + ' 个任务 · ' + active + ' 进行中 · ' + stalledCount + ' 已中断';
+    if (stats) stats.textContent = tasks.length + ' 个任务 · ' + active + ' 进行中' + (stalledCount ? ' · ' + stalledCount + ' 已中断' : '') + (noProgCount ? ' · ' + noProgCount + ' 长时间无进展' : '');
     var primary = pickPrimaryTask(tasks, now);
-    renderOverview(primary, now, j.serverTime);
+    var selected = null;
+    if (selectedTaskId) selected = tasks.filter(function (t) { return String(t.id) === String(selectedTaskId); })[0] || null;
+    if (!selected) selected = primary;
+    renderOverview(selected, now, j.serverTime, tasks, primary);
+    var listSummary = $('listSummary');
+    if (listSummary) listSummary.textContent = tasks.length ? ('共 ' + tasks.length + ' 个 · 进行中 ' + active) : '';
     var list = $('list');
     if (!list) return;
     if (!tasks.length) {
@@ -1456,8 +1576,12 @@
       });
     }
     if (data) {
-      var tasks = data.state && Array.isArray(data.state.tasks) ? data.state.tasks : [];
-      renderOverview(pickPrimaryTask(tasks, now), now, data.serverTime);
+      var tasks = sortTaskList(visibleTasks(data.state && Array.isArray(data.state.tasks) ? data.state.tasks : []).slice());
+      var primary = pickPrimaryTask(tasks, now);
+      var selected = null;
+      if (selectedTaskId) selected = tasks.filter(function (t) { return String(t.id) === String(selectedTaskId); })[0] || null;
+      if (!selected) selected = primary;
+      renderOverview(selected, now, data.serverTime, tasks, primary);
     }
     var u = j.user || user || {};
     var who = $('who');
@@ -1568,7 +1692,7 @@
           }
           var merged = [];
           for (var k = 0; k < order.length; k++) {
-            if (map[order[k]]) merged.push(map[order[k]]);
+            if (map[order[k]] && !isTerminatedTask(map[order[k]])) merged.push(map[order[k]]);
           }
           sortTaskList(merged);
           var nextState = Object.assign({}, prevState, j.meta || {}, { tasks: merged });
@@ -1646,6 +1770,46 @@
         setSync('off', '连接断开，正在重连…');
         if (!(user && user.mustChangePassword)) { var b = $('netBanner'); if (b) b.hidden = false; }
       });
+  }
+
+  function terminateMobileTask(id) {
+    if (!id || terminatingId) return;
+    terminatingId = String(id);
+    terminateError = '';
+    if (data) renderAll(data);
+    fetch('api/v1/terminate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ id: String(id) }),
+      signal: AbortSignal.timeout(10000)
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j }; });
+    }).then(function (res) {
+      if (res.status === 401) {
+        clearAuth();
+        showLogin('登录已失效，请重新登录');
+        return;
+      }
+      if (!(res.status === 200 && res.j && res.j.ok)) throw new Error((res.j && res.j.error) || ('HTTP ' + res.status));
+      if (data && data.state && Array.isArray(data.state.tasks)) {
+        var ts = res.j.terminatedAtMs || Date.now();
+        data.state.tasks = data.state.tasks.map(function (t) {
+          if (String(t.id) !== String(id)) return t;
+          return Object.assign({}, t, { status: 'terminated', terminated: true, terminatedAtMs: ts });
+        });
+      }
+      if (selectedTaskId === String(id)) selectedTaskId = '';
+      confirmTermId = '';
+      terminatingId = '';
+      terminateError = '';
+      lastSig = '';
+      if (data) renderAll(data);
+      refresh();
+    }).catch(function (e) {
+      terminatingId = '';
+      terminateError = (e && e.message) || '终止失败，请重试';
+      if (data) renderAll(data);
+    });
   }
 
   function openServerConfig() {
@@ -1758,12 +1922,34 @@
   var tabMeBtn = $('tabMe');
   if (tabMeBtn) tabMeBtn.addEventListener('click', function () { showAppTab('me'); });
 
+  var overviewBox = $('overview');
+  if (overviewBox) overviewBox.addEventListener('click', function (ev) {
+    var chip = ev.target && ev.target.closest ? ev.target.closest('[data-ov-task]') : null;
+    if (!chip) return;
+    selectedTaskId = chip.getAttribute('data-ov-task') || '';
+    if (data) renderSummaryOnly({ serverTime: Date.now(), syncedAt: data.syncedAt, user: data.user });
+  });
+
   var list = $('list');
   if (list) list.addEventListener('click', function (ev) {
     var t = ev.target && ev.target.closest ? ev.target.closest('[data-role="refresh-btn"], [data-role="config-btn"]') : null;
     if (t) {
       if (t.getAttribute('data-role') === 'refresh-btn') refresh();
       else openServerConfig();
+      return;
+    }
+    var termBtn = ev.target && ev.target.closest ? ev.target.closest('[data-terminate],[data-terminate-confirm],[data-terminate-cancel]') : null;
+    if (termBtn) {
+      if (termBtn.hasAttribute('data-terminate-cancel')) {
+        confirmTermId = ''; terminateError = '';
+        if (data) renderAll(data);
+      } else if (termBtn.hasAttribute('data-terminate')) {
+        confirmTermId = termBtn.getAttribute('data-terminate') || '';
+        terminateError = '';
+        if (data) renderAll(data);
+      } else if (termBtn.hasAttribute('data-terminate-confirm')) {
+        terminateMobileTask(termBtn.getAttribute('data-terminate-confirm') || '');
+      }
       return;
     }
     var btn = ev.target.closest('[data-toggle]');
@@ -1795,6 +1981,9 @@
     stepOverClass: stepOverClass,
     cardOverClass: cardOverClass,
     isStalledTask: isStalledTask,
+    isNoProgressTask: isNoProgressTask,
+    isTerminatedTask: isTerminatedTask,
+    visibleTasks: visibleTasks,
     renderCard: renderCard,
     renderOverview: renderOverview,
     leafSteps: leafSteps,

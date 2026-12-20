@@ -146,9 +146,18 @@ const qStalled = Q.taskHtml(stalledTask, { serverTime: now });
 check('mobile 已中断任务显示「已中断」', mStalled.includes('已中断'), '');
 check('mobile 已中断任务不含「可能停滞」', !mStalled.includes('可能停滞'), '');
 check('桌面已中断任务同样显示「已中断」', qStalled.includes('已中断'), '');
-check('两端已中断文案统一为 3 分钟口径', qStalled.includes('超过 3 分钟未更新') && !qStalled.includes('30 分钟') && !idxHtml.includes('30 分钟未更新'), '');
+check('两端已中断文案统一为“长时间无更新”', qStalled.includes('长时间无更新') && !qStalled.includes('超过 3 分钟未更新，已中断'), '');
 check('mobile isStalledTask 识别 stalled 标志', M.isStalledTask(stalledTask, now) === true, '');
 check('mobile 正常进行中任务不判已中断', M.isStalledTask(mixed, now) === false, '');
+const noProgTask = {
+  id: 'parity-noprogress', title: '长步骤仍在跑', status: 'running', stalled: false, noProgress: true, noProgressSinceMs: now - 4 * MIN, updatedAt: now - 4 * MIN,
+  steps: [{ id: 'x', agent: '执行A', status: 'doing', title: '长步骤', startedAtMs: now - 4 * MIN, estimateMin: 5 }],
+  history: [],
+};
+const mNoProg = M.renderCard(noProgTask, now);
+const qNoProg = Q.taskHtml(noProgTask, { serverTime: now });
+check('长时间无进展不算已中断（客户端不再按更新时间自行判中断）', M.isStalledTask(noProgTask, now) === false && M.isNoProgressTask(noProgTask) === true, '');
+check('手机/桌面对长时间无进展给出黄色提示', mNoProg.includes('长时间无进展') && qNoProg.includes('超过 3 分钟无新进度'), '');
 
 console.log(`\n自检汇总：PASS ${pass} / FAIL ${fail}`);
 process.exit(fail ? 1 : 0);
