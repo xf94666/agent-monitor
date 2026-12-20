@@ -173,6 +173,15 @@
     display: flex; align-items: center; justify-content: center;
     font-size: 13px; color: var(--text-3); background: transparent; border: none; cursor: pointer;
   }
+  .header-refresh {
+    position: absolute; top: 0; right: 0; min-width: 76px; min-height: 44px; padding: 0 12px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--accent);
+    font-size: 13px; font-weight: 700; line-height: 1; cursor: pointer;
+    box-shadow: 0 1px 2px rgba(17, 24, 39, .04); -webkit-tap-highlight-color: transparent;
+  }
+  .header-refresh:active { background: var(--accent-soft); }
+  .header-refresh:disabled { opacity: .55; cursor: default; }
   .banner { margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--amber-soft); color: var(--amber); font-size: 13px; text-align: center; }
 
   /* ---------- 整体进度概览卡 ---------- */
@@ -439,10 +448,11 @@
     .tab-item svg { width: 24px; height: 24px; }
     #progressView { flex: 1; min-width: 0; }
     .app { padding: 22px 28px 20px; gap: 14px; }
-    .header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 18px; }
-    .header h1 { grid-row: 1 / 3; }
-    .status-line { margin-top: 0; justify-content: flex-end; }
-    .header-stats { margin-top: 4px; justify-content: flex-end; }
+    .header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 14px; }
+    .header h1 { grid-column: 1; grid-row: 1 / 3; }
+    .status-line { grid-column: 2; grid-row: 1; margin-top: 0; justify-content: flex-end; }
+    .header-stats { grid-column: 2; grid-row: 2; margin-top: 4px; justify-content: flex-end; }
+    .header-refresh { position: static; grid-column: 3; grid-row: 1 / 3; align-self: center; min-height: 44px; }
     .content-grid {
       display: grid; grid-template-columns: minmax(280px, 330px) minmax(0, 1fr);
       gap: 18px; align-items: start;
@@ -515,6 +525,7 @@
     <div class="app">
       <header class="header">
         <h1>Agent 进度</h1>
+        <button class="header-refresh" id="headerRefreshBtn" type="button" aria-label="立即刷新任务">↻ 刷新</button>
         <div class="status-line"><span id="syncDot" class="dot"></span><span id="syncText">连接中…</span></div>
         <div class="header-stats" id="headerStats"></div>
       </header>
@@ -1614,14 +1625,14 @@
     return list;
   }
 
-  function refresh() {
+  function refresh(force) {
     if (!token) { showLogin(); return Promise.resolve(); }
     var url = 'api/v1/state';
-    if (stateRev !== null && stateEpoch) {
+    if (!force && stateRev !== null && stateEpoch) {
       url += '?since=' + encodeURIComponent(String(stateRev)) + '&epoch=' + encodeURIComponent(stateEpoch);
     }
     var headers = { Authorization: 'Bearer ' + token };
-    if (stateEtag) headers['If-None-Match'] = stateEtag;
+    if (!force && stateEtag) headers['If-None-Match'] = stateEtag;
     var respEtag = '';
     return fetch(url, { headers: headers, cache: 'no-store', signal: AbortSignal.timeout(10000) })
       .then(function (r) {
@@ -1896,6 +1907,17 @@
   if (switchAccountBtn) switchAccountBtn.addEventListener('click', performLogout);
   var meConfigBtn = $('meConfigBtn');
   if (meConfigBtn) meConfigBtn.addEventListener('click', openServerConfig);
+  var headerRefreshBtn = $('headerRefreshBtn');
+  if (headerRefreshBtn) headerRefreshBtn.addEventListener('click', function () {
+    if (headerRefreshBtn.disabled) return;
+    headerRefreshBtn.disabled = true;
+    headerRefreshBtn.textContent = '刷新中…';
+    var reset = function () {
+      headerRefreshBtn.disabled = false;
+      headerRefreshBtn.textContent = '↻ 刷新';
+    };
+    Promise.resolve(refresh(true)).then(reset, reset);
+  });
   var AUTO_UPDATE_KEY = 'agent_monitor_auto_update_v1';
   function isAutoUpdateOn() {
     try {
@@ -1942,7 +1964,7 @@
   if (list) list.addEventListener('click', function (ev) {
     var t = ev.target && ev.target.closest ? ev.target.closest('[data-role="refresh-btn"], [data-role="config-btn"]') : null;
     if (t) {
-      if (t.getAttribute('data-role') === 'refresh-btn') refresh();
+      if (t.getAttribute('data-role') === 'refresh-btn') refresh(true);
       else openServerConfig();
       return;
     }
