@@ -14,6 +14,7 @@
 | `scripts/` | 敏感信息扫描、Git hooks 安装、自动进度写入与命令包装。 |
 | `.githooks/` | `pre-commit` / `pre-push` 质量钩子（不依赖 Harness）。 |
 | `docs/hooks-and-progress.md` | 钩子与自动进度说明。 |
+| `doubao-work-plugin/` | 豆包工作个人插件（Hooks：输入提交/工具调用前后/本轮结束自动上报活动到本机 monitor；无仓库绝对路径依赖）。 |
 | `android/` | Android WebView 套壳工程（包名 `com.agentmonitor.app`，内置服务器证书；首次启动由用户输入并保存服务器地址，仅 https）。 |
 | `tests/` | 自检测试。 |
 
@@ -79,6 +80,7 @@ node scripts/install-git-hooks.mjs
 - 统一进度入口：`scripts/progress.mjs`（`start` / `step --agent` / `add-step --parent --agent` / `heartbeat --run --step --agent --phase [--status]` / `run -- <命令>` / `finish` / `current` / `guard`）；AI 不手写 `tasks/`、`runs/` 下的 JSON。`scripts/progress-update.mjs`、`scripts/run-with-progress.mjs` 仅保留兼容（Harness hook / 旧脚本转发壳）；长命令用 `progress.mjs run` 包装，自动写 `doing → done/blocked` 心跳。
 - 时间语义：任务文件 mtime = 台账更新；runs 心跳 mtime = 最后活动（`lastActivityAt = max(任务文件 mtime, 全部 runs 心跳 mtime)`，用于展示/排序/45 秒无活动判定）；noProgress/stalled 由任务文件 mtime 与活跃心跳（非 done/completed/blocked/error/cancelled）续命；模型不写任何时间字段与 `estimateMin`。
 - 手机端：“已连接 · 最近在线 X” 表示本机推送心跳（`lastSeenAt`）；“数据最后变化于 X” 表示快照内容最后变化（`syncedAt`）。
+- 豆包工作自动活动：`doubao-work-plugin/` 个人插件通过 Hooks 在 `UserPromptSubmit` / `PreToolUse` / `PostToolUse` / `Stop` 时调用 `POST /api/hooks/doubao-work`，只写 `runs/<taskId>/doubao-work-<hash>.json` 心跳（只含白名单字段，不传 prompt/工具输入输出），复用现有台账+runs 综合检测。
 - 说明与限制见 `docs/hooks-and-progress.md`。
 
 ## 测试

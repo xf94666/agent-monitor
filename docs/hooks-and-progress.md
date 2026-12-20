@@ -34,6 +34,7 @@ node scripts/progress.mjs guard
 |---|---|---|
 | Git hooks | `git commit` / `git push` 等 Git 事件 | 无需 Harness，装好 `.githooks` 即可 |
 | Harness hooks / 进程包装 | 子代理或命令“开始 / 结束 / 失败” | 需要 Harness 支持 hook，或用包装脚本启动命令 |
+| 豆包工作 Hooks（个人插件） | 豆包工作会话的输入提交、工具调用前后、本轮结束 | 在豆包工作加载 `doubao-work-plugin/` 个人插件；本机 monitor 运行中 |
 
 **时间字段不需要模型写**：`monitor.mjs` 观察步骤状态变化并写入 `observations.json`。模型只需要在关键节点更新步骤状态与结果；心跳由包装器/外部进程负责，不要求模型定时刷新。
 
@@ -157,6 +158,38 @@ node scripts/progress.mjs guard [--task <taskId>] [--json] [--soft]
   - “已连接 · 最近在线 X” 表示本机到云端的推送心跳（`lastSeenAt`）新鲜；
   - “数据最后变化于 X” 表示任务快照内容最后一次变化（`syncedAt`）；
   - 旧 `syncedAt` 但心跳正常时，只显示“数据最后变化于 …前” + “已连接 · 最近在线 刚刚”，不把旧 `syncedAt` 误当成连接状态；文档与页面不得使用“数据同步于”这一表述。
+
+### 2.7 豆包工作 Hooks 自动活动上报（个人插件）
+
+豆包工作电脑版的 Hooks 仅个人插件支持，配置固定为 `com.doubao/hooks/hooks.json`。本仓库的 `doubao-work-plugin/` 是可直接交付的个人插件包：
+
+```text
+doubao-work-plugin/
+├── plugin.json                 # name=agent-monitor-hooks，extensions.com.doubao 展示名/描述/图标
+├── project.json                # publicationType=PERSONAL, resourceType=plugin
+└── com.doubao/
+    ├── assets/icon.png
+    └── hooks/
+        ├── hooks.json          # UserPromptSubmit / PreToolUse / PostToolUse / Stop，async:true，timeout:10
+        └── scripts/report-activity.mjs
+```
+
+- 四条命令均通过 `PLUGIN_ROOT` 定位脚本（Windows 用 `%PLUGIN_ROOT%`），命令工作目录是会话 `cwd`，不依赖仓库路径；`node` 来自执行环境 PATH。
+- 脚本只用 Node 内置 `node:http`，从 stdin JSON 仅提取白名单字段（`session_id` / `turn_id` / `agent_id` / `agent_type` / `cwd` / `tool_name` / `started_at` / `ended_at` / `runtime_type` / `permission_mode` / `model`），**不转发也不落盘 `prompt`、`tool_input`、`tool_response`、`last_assistant_message`、`tokens`**；POST 到 `http://127.0.0.1:${AGENT_MONITOR_PORT:-18741}/api/hooks/doubao-work`，1200ms 超时，任何错误静默 `exit 0` 且 `stdout` 为空（仅 `AGENT_MONITOR_HOOK_DEBUG=1` 时写 stderr 诊断）。
+- monitor 新增 `POST /api/hooks/doubao-work`：
+
+| 事件 | 写入的 run 阶段 | progress | 状态 |
+|---|---|---|---|
+| `UserPromptSubmit` | 豆包工作 · 接收任务 | 收到新输入 | `running` |
+| `PreToolUse` | 豆包工作 · 调用工具 | `调用 <tool_name>` / 调用工具 | `running` |
+| `PostToolUse` | 豆包工作 · 工具完成 | `<tool_name> 已完成` / 工具已完成 | `running` |
+| `Stop` | 豆包工作 · 本轮结束 | 本轮结束 | `done` |
+
+- 任务匹配优先级：`task_id`（仅现有非 terminated 任务）→ `session_id` 匹配 `task.conversation` 或 `.current-task.json` 的 `byConversation` → `cwd` 的 basename 等于 `task.project` 或任务原始 `cwd` 的相等/父子目录（多候选取最近活动）→ 当前任务指针 `lastTaskId`（必须仍为进行中）。未命中返回 `matched:false`，不新建/修改任何 `tasks/*.json` 或 runs 文件。
+- 命中后只写现有 `runs/<taskId>/doubao-work-<sha1(session_id)前12位>.json`（原子写，`agent: "豆包工作"`、`role: "doubao-work"`、`stepId` 取当前 `doing` 步骤），复用 2.6 的综合检测：活跃事件为任务续命，`Stop` 写 `done` 后不再续命，下一条 `UserPromptSubmit` 会把它重新写回 `running`。同一 session 命中另一任务时，旧任务下的活跃 `doubao-work-*` run 自动置 `done`（phase「豆包工作 · 会话已切换」），`Stop` 则关闭该 session 在所有任务下的活跃 run。
+- 接口校验：仅 POST（否则 405）；body 上限 32768 字节；坏 JSON / 未知 event / 缺 `session_id` 返回 400；响应均带 `Cache-Control: no-store`。
+- 本地联调：重启 monitor 加载新接口后，用 `tests/doubao-work-hooks-test.mjs`（真实 monitor 子进程 + 临时台账 + 插件脚本联合用例）与 `tests/doubao-work-plugin-test.mjs`（stub HTTP + 四事件真实 stdin）验证，日常不要手写 runs/tasks JSON。
+- 个人插件上传/加载：`dbx upload --source personal --cwd doubao-work-plugin`。截至 2026-12-20，平台上传入口会返回「当前上传入口不支持 Hooks……若需要保留，请使用支持 Hooks 的入口」并拒绝保存；这是平台入口限制，**不要删掉 `com.doubao/hooks/` 去绕过**。插件包与 monitor 接口已通过自动化与 18741 实机探针验证，待平台支持 Hooks 的个人入口（或支持的豆包工作版本/本地加载方式）直接加载该目录即可生效。
 
 ## 3. 对验收的约束
 
