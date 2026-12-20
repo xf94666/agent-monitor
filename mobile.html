@@ -227,6 +227,9 @@
   .ring-pct { font-size: 17px; font-weight: 800; line-height: 1.1; color: var(--title); font-variant-numeric: tabular-nums; }
   .ring-label { font-size: 10px; color: var(--text-2); margin-top: 1px; }
   .overview-row2 { margin-top: 8px; }
+  .ov-agents { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; color: var(--text-2); font-size: 12.5px; }
+  .ov-agents .agent-chip { font-size: 11.5px; }
+  .ov-upd { margin-top: 6px; font-size: 11.5px; color: var(--text-2); }
   .metric-total-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .total-label { font-size: 13px; color: var(--text-2); }
   .confidence {
@@ -290,6 +293,13 @@
   .doing-box { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
   .doing-line { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.45; }
   .agent { flex: none; padding: 1px 7px; border-radius: 6px; background: var(--gray-soft); border: 1px solid var(--line); color: var(--accent); font-size: 11.5px; font-weight: 600; }
+  .agent-summary { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; color: var(--text-2); font-size: 12.5px; }
+  .agent-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px; border-radius: 8px; background: var(--gray-soft); border: 1px solid var(--line); color: var(--text-2); font-size: 12px; }
+  .agent-chip b { color: var(--text); font-weight: 600; }
+  .agent-chip.completed { background: var(--green-soft); border-color: transparent; color: var(--green); }
+  .agent-chip.completed b { color: var(--green); }
+  .agent-chip.waiting { background: var(--amber-soft); border-color: transparent; color: var(--amber); }
+  .agent-chip.waiting b { color: var(--amber); }
   .doing-line .note { display: block; color: var(--text-2); font-size: 12.5px; }
   .blocked-box { margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: var(--red-soft); color: var(--red); font-size: 13px; }
 
@@ -474,6 +484,9 @@
   .td-ring-inner span { font-size: 10px; color: var(--text-2); margin-top: 2px; }
   .td-progress { margin-top: 10px; }
   .td-summary { margin: 10px 0 0; font-size: 12.5px; color: var(--text-2); line-height: 1.55; }
+  .td-agents { margin-top: 10px; }
+  .td-agents .agent-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .td-agents .agent-chip { font-size: 12px; }
   .status-grid { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 14px; align-items: start; }
   .status-col { min-width: 0; display: flex; flex-direction: column; }
   .pgroup-head {
@@ -893,6 +906,55 @@
   }
   function isSupervisorStep(s) {
     return !!(s && (isSupervisorStepRole(s) || isSupervisorName(s.agent)));
+  }
+  var AGENT_STATUS_LABEL = { running: '运行中', completed: '完成', waiting: '等待' };
+  function agentStatusLabel(status) { return AGENT_STATUS_LABEL[status] || (status || ''); }
+  // 合并 t.agents、叶子步骤 agent、t.activeRuns，过滤监督者；返回参与代理列表（含状态/阶段）。
+  function taskAgents(t) {
+    var out = [];
+    var byName = {};
+    function upsert(rec) {
+      if (!rec || !rec.name || isSupervisorName(rec.name)) return;
+      var prev = byName[rec.name];
+      if (prev) {
+        if (rec.status) prev.status = rec.status;
+        if (rec.active) prev.active = true;
+        if (rec.phase != null) prev.phase = rec.phase;
+        if (rec.progress != null) prev.progress = rec.progress;
+        if (rec.current != null) prev.current = rec.current;
+        ['role', 'runId', 'stepId'].forEach(function (k) { if (rec[k] != null && prev[k] == null) prev[k] = rec[k]; });
+      } else {
+        var a = {};
+        ['name', 'role', 'status', 'current', 'phase', 'progress', 'active', 'runId', 'stepId'].forEach(function (k) { if (rec[k] != null) a[k] = rec[k]; });
+        byName[rec.name] = a;
+        out.push(a);
+      }
+    }
+    (Array.isArray(t && t.agents) ? t.agents : []).forEach(upsert);
+    // 叶子步骤代理：按代理聚合状态（有 doing/pending → running；仅 blocked → waiting；全 done → completed）。
+    var stepAgg = {};
+    leafSteps(t).forEach(function (s) {
+      if (isSupervisorStep(s)) return;
+      var k = String(s.agent || '');
+      if (!k) return;
+      if (!stepAgg[k]) stepAgg[k] = { statuses: [], current: '' };
+      stepAgg[k].statuses.push(s.status || 'pending');
+      if (s.title) stepAgg[k].current = s.title;
+    });
+    Object.keys(stepAgg).forEach(function (k) {
+      var st = stepAgg[k].statuses;
+      var hasActive = st.some(function (x) { return x === 'doing' || x === 'pending'; });
+      var status = hasActive ? 'running' : (st.every(function (x) { return x === 'done'; }) ? 'completed' : 'waiting');
+      upsert({ name: k, status: status, current: stepAgg[k].current });
+    });
+    // 活跃心跳代理
+    (Array.isArray(t && t.activeRuns) ? t.activeRuns : []).forEach(function (r) {
+      upsert({
+        name: r.agent, role: r.role, status: 'running', active: true,
+        phase: r.phase, progress: r.progress, runId: r.runId, stepId: r.stepId,
+      });
+    });
+    return out;
   }
 
   // ── 超预估分级（阈值/文案与 index.html 一致）──────────────────────
@@ -1504,6 +1566,17 @@
     dot.className = 'dot' + (kind ? ' ' + kind : '');
     $('syncText').textContent = text;
   }
+  // 顶栏连接文案（lastSeenAt = 本机推送心跳时间）与底部账号文案（syncedAt = 快照内容最后变化时间）。
+  // 内部渲染与测试共用同一函数；旧 syncedAt 不影响“已连接”判定。
+  function syncText(j, now) {
+    var n = Number.isFinite(Number(now)) ? Number(now) : serverNow();
+    var u = (j && j.user) || user || {};
+    var syncedAt = j && j.syncedAt;
+    var lastSeenAt = j && j.lastSeenAt;
+    var who = (u.name ? '当前账号：' + u.name + ' · ' : '') + (syncedAt ? '数据最后变化于 ' + rel(syncedAt, n) : '');
+    var sync = '已连接' + (lastSeenAt ? ' · 最近在线 ' + rel(lastSeenAt, n) : '');
+    return { who: who, sync: sync };
+  }
 
   function stepTimingHtml(s, now) {
     var startMs = Number(s.startedAtMs) || 0;
@@ -1578,6 +1651,20 @@
     html += '<div class="ring" data-role="progress-ring" data-pct="' + esc(model.pct == null ? '' : model.pct) + '" data-elapsed-ms="' + Math.round(model.elapsedMs) + '" data-remaining-ms="' + (model.remainingMs == null ? '' : Math.round(model.remainingMs)) + '" data-total-ms="' + (model.totalMs == null ? '' : Math.round(model.totalMs)) + '" style="background:' + ringBgSegs(model.segs) + '">';
     html += '<div class="ring-inner"><span class="ring-pct">' + esc(pct) + '</span><span class="ring-label">已完成</span></div></div></div>';
     html += '<div class="overview-row2">' + overviewSegsHtml(model) + '</div>';
+    var ovAgents = taskAgents(x);
+    if (ovAgents.length) {
+      html += '<div class="ov-agents" data-role="ov-agents"><span class="ov-agents-count">' + ovAgents.length + ' 个代理</span>' + ovAgents.map(function (a) {
+        var label = agentStatusLabel(a.status);
+        var detail = a.phase || a.current || a.progress || '';
+        return '<span class="agent-chip ' + esc(a.status || '') + '"><b>' + esc(a.name) + '</b>' + (label ? ' ' + esc(label) : '') + (detail ? ' · ' + esc(detail) : '') + '</span>';
+      }).join('') + '</div>';
+    }
+    var ovActMs = x.lastActivityAt || x.updatedAt;
+    var ovLedMs = x.fileMtime || x.updatedAt;
+    var ovUpd = [];
+    if (ovActMs) ovUpd.push('最后活动 ' + rel(ovActMs, now));
+    if (ovLedMs) ovUpd.push('台账更新 ' + rel(ovLedMs, now));
+    if (ovUpd.length) html += '<div class="ov-upd" data-role="ov-upd">' + esc(ovUpd.join(' · ')) + '</div>';
     html += '</article>';
     return html;
   }
@@ -1648,9 +1735,23 @@
     var html = '<article class="card" data-id="' + esc(t.id) + '" data-role="task-card">';
     html += '<div class="card-top"><span class="pill ' + (stalled ? 'pill-stalled' : noProg ? 'pill-wait' : st[1]) + '">' + esc(stalled ? '已中断' : noProg ? '长时间无进展' : st[0]) + '</span>';
     html += '<span class="proj">' + esc(t.project || t.conversation || '') + '</span>';
-    html += '<span class="upd">' + esc(t.updatedAt ? rel(t.updatedAt, now) + '更新' : '') + '</span></div>';
+    var actMs = t.lastActivityAt || t.updatedAt;
+    var ledMs = t.fileMtime || t.updatedAt;
+    var updParts = [];
+    if (actMs) updParts.push('最后活动 ' + rel(actMs, now));
+    if (ledMs) updParts.push('台账更新 ' + rel(ledMs, now));
+    html += '<span class="upd">' + esc(updParts.join(' · ')) + '</span></div>';
     html += '<h3>' + esc(t.title || '（无标题）') + '</h3>';
     if (t.summary) html += '<p class="sum">' + esc(t.summary) + '</p>';
+
+    var agents = taskAgents(t);
+    if (agents.length) {
+      html += '<div class="agent-summary" data-role="agent-summary">' + agents.map(function (a) {
+        var label = agentStatusLabel(a.status);
+        var detail = a.phase || a.current || a.progress || '';
+        return '<span class="agent-chip ' + esc(a.status || '') + '"><b>' + esc(a.name) + '</b>' + (label ? ' ' + esc(label) : '') + (detail ? ' · ' + esc(detail) : '') + '</span>';
+      }).join('') + '</div>';
+    }
 
     html += '<div class="meta">';
     if (total) html += '<span>步骤 <b>' + done + '/' + total + '</b></span>';
@@ -1942,7 +2043,10 @@
     var metaParts = [];
     if (t.project) metaParts.push(t.project);
     if (t.conversation) metaParts.push(t.conversation);
-    if (t.updatedAt) metaParts.push(rel(t.updatedAt, now) + '更新');
+    var dActMs = t.lastActivityAt || t.updatedAt;
+    var dLedMs = t.fileMtime || t.updatedAt;
+    if (dActMs) metaParts.push('最后活动 ' + rel(dActMs, now));
+    if (dLedMs) metaParts.push('台账更新 ' + rel(dLedMs, now));
     var history = (Array.isArray(t.history) ? t.history : []).filter(function (h) { return h && (h.text || h.time); });
     var timeline = history.slice(-8).reverse().map(function (h) {
       return '<li><time>' + esc(h.time || '') + '</time><span>' + esc(h.text || '') + '</span></li>';
@@ -1960,6 +2064,15 @@
     html += '<div class="td-ring" data-role="progress-ring" data-pct="' + esc(model.pct == null ? '' : model.pct) + '" data-elapsed-ms="' + Math.round(model.elapsedMs) + '" data-remaining-ms="' + (model.remainingMs == null ? '' : Math.round(model.remainingMs)) + '" data-total-ms="' + (model.totalMs == null ? '' : Math.round(model.totalMs)) + '" style="background:' + ringBgSegs(model.segs) + '"><div class="td-ring-inner"><b>' + esc(pct) + '</b><span>已完成</span></div></div></div>';
     html += '<div class="td-progress">' + overviewSegsHtml(model) + '</div>';
     if (t.summary) html += '<p class="td-summary">' + esc(t.summary) + '</p>';
+    var dtAgents = taskAgents(t);
+    if (dtAgents.length) {
+      html += '<section class="td-agents" data-role="td-agents"><div class="section-title">参与代理</div><div class="agent-chips">' + dtAgents.map(function (a) {
+        var icon = a.status === 'completed' ? '✓' : a.status === 'waiting' ? '⏸' : '▶';
+        var label = agentStatusLabel(a.status);
+        var detail = a.phase || a.current || a.progress || '';
+        return '<span class="agent-chip ' + esc(a.status || '') + '">' + icon + ' <b>' + esc(a.name) + '</b>' + (label ? ' ' + esc(label) : '') + (detail ? ' · ' + esc(detail) : '') + '</span>';
+      }).join('') + '</div></section>';
+    }
     html += '<div class="status-grid" data-role="status-grid">';
     html += groupRender(t, 'done', '✓ 已完成', work.done.map(function (s) { return { step: s, kind: 'done' }; }), now, '还没有完成的');
     html += groupRender(t, 'doing', '▶ 正在做', work.doing.map(function (s) { return { step: s, kind: 'doing' }; }), now, '现在没有在做');
@@ -2029,9 +2142,8 @@
     renderTaskViews(now, snapshotTime);
     var listSummary = $('listSummary');
     if (listSummary) listSummary.textContent = tasks.length ? ('共 ' + tasks.length + ' 个 · 进行中 ' + active) : '';
-    var u = j.user || user || {};
     var who = $('who');
-    if (who) who.textContent = (u.name ? '当前账号：' + u.name + ' · ' : '') + (j.syncedAt ? '数据同步于 ' + rel(j.syncedAt, now) : '');
+    if (who) who.textContent = syncText(j, now).who;
     renderMe(j);
   }
 
@@ -2045,9 +2157,8 @@
       if (!railUserActive) renderTaskRail(ctx.railTasks, ctx.selected, now, snapshotTime);
       if (!detailUserActive) renderTaskDetail(ctx.selected, now, snapshotTime, ctx.tasks, ctx.primary);
     }
-    var u = j.user || user || {};
     var who = $('who');
-    if (who) who.textContent = (u.name ? '当前账号：' + u.name + ' · ' : '') + (j.syncedAt ? '数据同步于 ' + rel(j.syncedAt, now) : '');
+    if (who) who.textContent = syncText(j, now).who;
     renderMe(j);
   }
 
@@ -2055,9 +2166,9 @@
     if (!data) return;
     var now = serverNow();
     if (failCount > 0) return;
-    var ago = data.syncedAt ? rel(data.syncedAt, now) : '';
-    setSync('ok', ago ? '已连接 · 数据同步于 ' + ago : '已连接');
-    renderSummaryOnly({ serverTime: now, syncedAt: data.syncedAt, user: data.user });
+    var st = syncText(data, now);
+    setSync('ok', st.sync);
+    renderSummaryOnly({ serverTime: now, syncedAt: data.syncedAt, lastSeenAt: data.lastSeenAt, user: data.user });
   }
 
   function sortTaskList(list) {
@@ -2210,7 +2321,9 @@
         }
 
         // 3) 全量响应：旧服务端、首次连接或 needFull
+        var prevLastSeen = data && data.lastSeenAt;
         data = j;
+        data.lastSeenAt = j.lastSeenAt || prevLastSeen;
         syncClock(j);
         if (j.epoch && typeof j.rev === 'number') {
           stateRev = j.rev;
@@ -2579,6 +2692,9 @@
     isNoProgressTask: isNoProgressTask,
     isTerminatedTask: isTerminatedTask,
     visibleTasks: visibleTasks,
+    syncText: syncText,
+    taskAgents: taskAgents,
+    agentStatusLabel: agentStatusLabel,
     renderCard: renderCard,
     renderOverview: renderOverview,
     renderTaskDetail: renderTaskDetail,
