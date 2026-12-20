@@ -47,6 +47,7 @@ const OBS_SAVE_DELAY_MS = 250;
 let observations = { version: 1, updatedAt: 0, tasks: {}, steps: {} };
 let obsSaveTimer = null;
 let obsDirty = false;
+let obsRevision = 0;
 
 function loadObservations() {
   try {
@@ -80,6 +81,7 @@ function flushObservations() {
 
 function scheduleObsSave() {
   obsDirty = true;
+  obsRevision += 1;
   if (obsSaveTimer) return;
   obsSaveTimer = setTimeout(() => { obsSaveTimer = null; flushObservations(); }, OBS_SAVE_DELAY_MS);
   if (obsSaveTimer.unref) obsSaveTimer.unref();
@@ -90,6 +92,7 @@ function recordTaskObs(id, status, fileCreated, now) {
   let t = tasks[id];
   const created = Number(fileCreated);
   const firstSeen = Number.isFinite(created) && created > 0 ? Math.min(created, now) : now;
+  let changed = false;
   if (!t) {
     t = {
       firstSeenAt: firstSeen,
@@ -100,15 +103,20 @@ function recordTaskObs(id, status, fileCreated, now) {
       completedAtMs: status === 'completed' ? firstSeen : null,
     };
     tasks[id] = t;
+    changed = true;
   } else {
     if (t.lastStatus !== status) {
       t.statusHistory.push({ status, at: now });
       if (t.statusHistory.length > OBS_HISTORY_LIMIT) t.statusHistory = t.statusHistory.slice(-OBS_HISTORY_LIMIT);
       t.lastStatus = status;
+      changed = true;
     }
-    if (status === 'completed' && t.completedAtMs == null) t.completedAtMs = now;
+    if (status === 'completed' && t.completedAtMs == null) {
+      t.completedAtMs = now;
+      changed = true;
+    }
   }
-  scheduleObsSave();
+  if (changed) scheduleObsSave();
   return t;
 }
 
@@ -116,6 +124,7 @@ function recordStepObs(taskId, stepId, status, now) {
   const key = taskId + '|' + stepId;
   const steps = observations.steps;
   let s = steps[key];
+  let changed = false;
   if (!s) {
     const doingAt = (status === 'doing' || status === 'blocked') ? now : null;
     const doneAt = status === 'done' ? now : null;
@@ -133,23 +142,30 @@ function recordStepObs(taskId, stepId, status, now) {
       statusHistory: [{ status, at: now }],
     };
     steps[key] = s;
+    changed = true;
   } else {
     if (s.lastStatus !== status) {
       s.statusHistory.push({ status, at: now });
       if (s.statusHistory.length > OBS_HISTORY_LIMIT) s.statusHistory = s.statusHistory.slice(-OBS_HISTORY_LIMIT);
       s.lastStatus = status;
+      changed = true;
     }
     if ((status === 'doing' || status === 'blocked') && s.doingAt == null) {
       s.doingAt = now;
       if (s.firstDoingAt == null) s.firstDoingAt = now;
+      changed = true;
     }
-    if (status === 'blocked' && s.blockedAt == null) s.blockedAt = now;
+    if (status === 'blocked' && s.blockedAt == null) {
+      s.blockedAt = now;
+      changed = true;
+    }
     if (status === 'done' && s.doneAt == null) {
       s.doneAt = now;
       if (s.firstDoneAt == null) s.firstDoneAt = now;
+      changed = true;
     }
   }
-  scheduleObsSave();
+  if (changed) scheduleObsSave();
   return s;
 }
 
@@ -793,23 +809,121 @@ function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: 
   return task;
 }
 
+// 任务文件解析缓存：mtime/size/birthtime 未变时跳过 readFileSync + JSON.parse；
+// 归一化快照缓存：非活跃任务（已完成/出错/已中断）在文件、历史样本和观察台账都未变时直接复用；
+// 活跃任务仍每轮轻量归一化，保证 activeMs / stalled / 自动收尾等动态字段准确。
+const taskParseCache = new Map();
+const taskNormalizedCache = new Map();
+const taskCacheStats = { hits: 0, misses: 0, evictions: 0, normalizedHits: 0, normalizedMisses: 0, historyLoads: 0, historyHits: 0 };
+let historyCache = { signature: '', gen: 0, data: { tasks: [], steps: [] } };
+
+function obsFileSignature() {
+  try {
+    const st = fs.statSync(OBS_FILE);
+    return st.mtimeMs + ':' + st.size;
+  } catch (e) {
+    return '0:0';
+  }
+}
+
 function readTasks() {
   fs.mkdirSync(TASKS_DIR, { recursive: true });
   const list = [];
   const errors = [];
   let files = [];
-  const history = readHistory(TASKS_DIR);
-  try { files = fs.readdirSync(TASKS_DIR).filter((f) => f.toLowerCase().endsWith('.json')); } catch (e) { errors.push({ file: 'tasks/', error: String(e.message || e) }); }
+  try { files = fs.readdirSync(TASKS_DIR).filter((f) => f.toLowerCase().endsWith('.json')).sort(); } catch (e) { errors.push({ file: 'tasks/', error: String(e.message || e) }); }
+  const seen = new Set();
+  const entries = [];
   for (const file of files) {
     const full = path.join(TASKS_DIR, file);
+    seen.add(full);
     try {
       const stat = fs.statSync(full);
-      const raw = JSON.parse(fs.readFileSync(full, 'utf8'));
-      const taskId = file.replace(/\.json$/i, '');
-      list.push(normalizeTask(raw, taskId, stat.mtimeMs, stat.birthtimeMs || stat.ctimeMs, history, latestActiveRunMtime(taskId)));
+      entries.push({ file, full, stat, birthtimeMs: stat.birthtimeMs || stat.ctimeMs || 0 });
     } catch (e) {
+      taskParseCache.delete(full);
+      taskNormalizedCache.delete(full);
       errors.push({ file, error: String(e.message || e) });
     }
+  }
+
+  const historySignature = entries.map((e) => e.file + ':' + e.stat.mtimeMs + ':' + e.stat.size + ':' + e.birthtimeMs).join('|') + '||obs=' + obsFileSignature();
+  let historyEntry;
+  if (historyCache.signature === historySignature) {
+    historyEntry = historyCache;
+    taskCacheStats.historyHits += 1;
+  } else {
+    historyEntry = { signature: historySignature, gen: historyCache.gen + 1, data: readHistory(TASKS_DIR) };
+    historyCache = historyEntry;
+    taskCacheStats.historyLoads += 1;
+  }
+
+  for (const entry of entries) {
+    const { file, full, stat, birthtimeMs } = entry;
+    try {
+      const cached = taskParseCache.get(full);
+      let raw;
+      if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size && cached.birthtimeMs === birthtimeMs) {
+        raw = cached.raw;
+        taskCacheStats.hits += 1;
+      } else {
+        raw = JSON.parse(fs.readFileSync(full, 'utf8'));
+        taskParseCache.set(full, { mtimeMs: stat.mtimeMs, size: stat.size, birthtimeMs, raw });
+        taskCacheStats.misses += 1;
+      }
+      const taskId = file.replace(/\.json$/i, '');
+      const cachedNorm = taskNormalizedCache.get(full);
+      const baseMatches = cachedNorm
+        && cachedNorm.mtimeMs === stat.mtimeMs
+        && cachedNorm.size === stat.size
+        && cachedNorm.birthtimeMs === birthtimeMs
+        && cachedNorm.historyGen === historyEntry.gen
+        && cachedNorm.obsRev === obsRevision;
+      let task = null;
+      let runMtime = 0;
+      if (baseMatches && (cachedNorm.task.status === 'completed' || cachedNorm.task.status === 'error')) {
+        task = cachedNorm.task;
+        taskCacheStats.normalizedHits += 1;
+      } else if (baseMatches && cachedNorm.task.status === 'stalled') {
+        runMtime = latestActiveRunMtime(taskId);
+        if (cachedNorm.runMtime === runMtime) {
+          task = cachedNorm.task;
+          taskCacheStats.normalizedHits += 1;
+        }
+      }
+      if (!task) {
+        if (!runMtime) runMtime = latestActiveRunMtime(taskId);
+        task = normalizeTask(raw, taskId, stat.mtimeMs, stat.birthtimeMs || stat.ctimeMs, historyEntry.data, runMtime);
+        taskCacheStats.normalizedMisses += 1;
+        if (!ACTIVE.has(task.status)) {
+          taskNormalizedCache.set(full, {
+            mtimeMs: stat.mtimeMs,
+            size: stat.size,
+            birthtimeMs,
+            runMtime,
+            historyGen: historyEntry.gen,
+            obsRev: obsRevision,
+            task,
+          });
+        } else {
+          taskNormalizedCache.delete(full);
+        }
+      }
+      list.push(task);
+    } catch (e) {
+      taskParseCache.delete(full);
+      taskNormalizedCache.delete(full);
+      errors.push({ file, error: String(e.message || e) });
+    }
+  }
+  for (const key of [...taskParseCache.keys()]) {
+    if (!seen.has(key)) {
+      taskParseCache.delete(key);
+      taskCacheStats.evictions += 1;
+    }
+  }
+  for (const key of [...taskNormalizedCache.keys()]) {
+    if (!seen.has(key)) taskNormalizedCache.delete(key);
   }
   list.sort((a, b) => {
     const aa = ACTIVE.has(a.status) ? 0 : 1;
@@ -850,36 +964,44 @@ function startPusher() {
   if (!cfg) return;
   const u = cfg.url;
   const mod = u.protocol === 'https:' ? https : http;
-  let lastHash = '';
+  let heartbeatUrl = null;
+  if (/\/ingest\/?$/.test(u.pathname)) {
+    heartbeatUrl = new URL(u.href);
+    heartbeatUrl.pathname = heartbeatUrl.pathname.replace(/\/ingest\/?$/, '/heartbeat');
+  }
+  // mode: unknown（尚未确认服务端能力）/ delta（v2 增量+心跳）/ legacy（旧全量兼容）
+  let mode = 'unknown';
+  let serverEpoch = '';
+  let sentTasks = new Map(); // taskId -> content hash，记录服务端已确认的版本
+  let lastSentMetaJson = '';
+  let lastLegacyHash = '';
   let lastOkAt = 0;
   let lastLogAt = 0;
   let busy = false;
+  let forceFull = true;
   const logThrottled = (msg) => {
     if (Date.now() - lastLogAt < 60000) return;
     lastLogAt = Date.now();
     console.error(msg);
   };
-  const send = (snap) => new Promise((resolve) => {
+  const taskHash = (task) => crypto.createHash('sha1').update(JSON.stringify(task)).digest('hex');
+  const postJson = (targetUrl, payload, useGzip) => new Promise((resolve) => {
     let json;
-    try { json = JSON.stringify(snap); } catch (e) { resolve(); return; }
-    const hash = crypto.createHash('sha1').update(json).digest('hex');
-    const now = Date.now();
-    // 内容没变时每 20 秒补一次心跳，证明本机仍在线
-    if (hash === lastHash && now - lastOkAt < 20000) { resolve(); return; }
+    try { json = JSON.stringify(payload); } catch (e) { resolve({ ok: false, status: 0, error: 'serialize' }); return; }
     let body;
-    try { body = zlib.gzipSync(Buffer.from(json)); } catch (e) { resolve(); return; }
+    try { body = useGzip ? zlib.gzipSync(Buffer.from(json)) : Buffer.from(json); } catch (e) { resolve({ ok: false, status: 0, error: 'gzip' }); return; }
     let done = false;
-    const finish = () => { if (done) return; done = true; resolve(); };
+    const finish = (r) => { if (done) return; done = true; resolve(r); };
     let req;
     try {
       req = mod.request({
-        hostname: u.hostname,
-        port: u.port || (u.protocol === 'https:' ? 443 : 80),
-        path: u.pathname + u.search,
+        hostname: targetUrl.hostname,
+        port: targetUrl.port || (targetUrl.protocol === 'https:' ? 443 : 80),
+        path: targetUrl.pathname + targetUrl.search,
         method: 'POST',
         headers: {
           'Content-Type': 'application/json; charset=utf-8',
-          'Content-Encoding': 'gzip',
+          ...(useGzip ? { 'Content-Encoding': 'gzip' } : {}),
           'Content-Length': body.length,
           'X-Monitor-Key': cfg.key,
         },
@@ -887,47 +1009,155 @@ function startPusher() {
         rejectUnauthorized: false,
         timeout: 10000,
       }, (res) => {
-        res.resume();
-        res.on('end', () => {
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            lastHash = hash;
-            lastOkAt = Date.now();
-            if (lastLogAt) console.log('[push] 云端同步已恢复');
-            lastLogAt = 0;
-          } else {
-            logThrottled('[push] 云端返回 HTTP ' + res.statusCode);
-          }
-          finish();
+        const chunks = [];
+        let size = 0;
+        res.on('data', (c) => {
+          size += c.length;
+          if (size <= 256 * 1024) chunks.push(c);
         });
-        res.on('error', () => finish());
+        res.on('end', () => {
+          let parsed = null;
+          try { parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch (e) {}
+          finish({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, json: parsed });
+        });
+        res.on('error', (e) => finish({ ok: false, status: 0, error: e && e.message || 'response' }));
       });
     } catch (e) {
       logThrottled('[push] 云端同步失败：' + (e && e.message || e));
-      resolve();
+      resolve({ ok: false, status: 0, error: e && e.message || 'request' });
       return;
     }
     req.on('timeout', () => { try { req.destroy(new Error('timeout')); } catch (e) {} });
-    req.on('error', (e) => { logThrottled('[push] 云端同步失败：' + (e && e.message || e)); finish(); });
+    req.on('error', (e) => {
+      logThrottled('[push] 云端同步失败：' + (e && e.message || e));
+      finish({ ok: false, status: 0, error: e && e.message || 'error' });
+    });
     req.end(body);
   });
+
+  const markRecovered = () => {
+    if (lastLogAt) console.log('[push] 云端同步已恢复');
+    lastLogAt = 0;
+  };
+
+  const sendFull = async (snapshot, baseMeta, currentHashes) => {
+    const res = await postJson(u, snapshot, true);
+    if (!res.ok) {
+      logThrottled('[push] 云端返回 HTTP ' + (res.status || res.error || 'error'));
+      return false;
+    }
+    const j = res.json || {};
+    lastOkAt = Date.now();
+    markRecovered();
+    if (j.epoch) {
+      mode = 'delta';
+      serverEpoch = String(j.epoch);
+    } else {
+      // 旧服务端：没有 epoch/rev，保持旧全量协议。
+      mode = 'legacy';
+      serverEpoch = '';
+    }
+    sentTasks = new Map(currentHashes);
+    lastSentMetaJson = JSON.stringify(baseMeta);
+    lastLegacyHash = crypto.createHash('sha1').update(JSON.stringify({ tasks: snapshot.tasks, errors: snapshot.errors, activeCount: snapshot.activeCount, totalCount: snapshot.totalCount, staleCount: snapshot.staleCount, sourceName: snapshot.sourceName })).digest('hex');
+    forceFull = false;
+    return true;
+  };
+
   const tick = async () => {
     if (busy) return;
     busy = true;
     try {
       const data = readTasks();
       const now = Date.now();
-      const snapshot = {
-        ok: true,
-        serverTime: now,
-        sentAt: now,
+      const baseMeta = {
         sourceName: os.hostname(),
-        tasks: data.tasks,
         errors: data.errors,
         activeCount: data.tasks.filter((t) => ACTIVE.has(t.status)).length,
         totalCount: data.tasks.length,
         staleCount: data.tasks.filter((t) => ACTIVE.has(t.status) && now - (t.updatedAt || 0) > 45000).length,
       };
-      await send(snapshot);
+      const snapshot = { ok: true, serverTime: now, sentAt: now, ...baseMeta, tasks: data.tasks };
+      const currentHashes = new Map();
+      const taskById = new Map();
+      for (const task of data.tasks) {
+        taskById.set(String(task.id), task);
+        currentHashes.set(String(task.id), taskHash(task));
+      }
+
+      if (forceFull || mode !== 'delta') {
+        if (mode === 'legacy' && !forceFull) {
+          // 旧服务端兼容：内容没变时 20 秒补一次全量，变化时立即全量。
+          const hash = crypto.createHash('sha1').update(JSON.stringify({ tasks: snapshot.tasks, errors: snapshot.errors, activeCount: snapshot.activeCount, totalCount: snapshot.totalCount, staleCount: snapshot.staleCount, sourceName: snapshot.sourceName })).digest('hex');
+          if (hash === lastLegacyHash && now - lastOkAt < 20000) return;
+        }
+        await sendFull(snapshot, baseMeta, currentHashes);
+        return;
+      }
+
+      // 增量模式：只发变化任务；无变化时每 20 秒发一次轻量心跳。
+      const upsertIds = [];
+      for (const [id, hash] of currentHashes) {
+        if (sentTasks.get(id) !== hash) upsertIds.push(id);
+      }
+      const deleteIds = [];
+      for (const id of sentTasks.keys()) {
+        if (!currentHashes.has(id)) deleteIds.push(id);
+      }
+      const metaJson = JSON.stringify(baseMeta);
+      const hasChanges = upsertIds.length > 0 || deleteIds.length > 0 || metaJson !== lastSentMetaJson;
+      if (!hasChanges) {
+        if (now - lastOkAt < 20000) return;
+        if (!heartbeatUrl) {
+          forceFull = true;
+          return;
+        }
+        const hb = await postJson(heartbeatUrl, { protocol: 2, epoch: serverEpoch, sourceName: os.hostname(), sentAt: now }, false);
+        if (hb.ok) {
+          const hj = hb.json || {};
+          if (hj.epoch && String(hj.epoch) !== serverEpoch) {
+            // 服务端数据目录被重建（epoch 变化）：心跳响应即可发现，下一轮回退全量。
+            forceFull = true;
+            return;
+          }
+          lastOkAt = Date.now();
+          markRecovered();
+        } else if (hb.status === 400 || hb.status === 404 || hb.status === 405 || hb.status === 501) {
+          forceFull = true;
+        } else {
+          logThrottled('[push] 云端心跳失败 HTTP ' + (hb.status || hb.error || 'error'));
+        }
+        return;
+      }
+      const delta = {
+        protocol: 2,
+        epoch: serverEpoch,
+        batchId: crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(16).toString('hex'),
+        upsert: upsertIds.map((id) => taskById.get(id)).filter(Boolean),
+        delete: deleteIds,
+        meta: baseMeta,
+      };
+      const res = await postJson(u, delta, true);
+      const j = res.json || {};
+      if (res.ok && j.ok) {
+        if (j.epoch && String(j.epoch) !== serverEpoch) {
+          forceFull = true;
+          return;
+        }
+        for (const id of upsertIds) sentTasks.set(id, currentHashes.get(id));
+        for (const id of deleteIds) sentTasks.delete(id);
+        lastSentMetaJson = metaJson;
+        lastOkAt = Date.now();
+        markRecovered();
+      } else if (res.status === 409 || j.needFull) {
+        forceFull = true;
+      } else if (res.status === 400 || res.status === 404 || res.status === 405 || res.status === 501) {
+        // 兼容回退到旧服务端：下一轮重发全量，由返回结果重新判断能力。
+        forceFull = true;
+        mode = 'unknown';
+      } else {
+        logThrottled('[push] 云端增量失败 HTTP ' + (res.status || res.error || 'error'));
+      }
     } catch (e) {
       logThrottled('[push] 生成快照失败：' + (e && e.message || e));
     } finally {
@@ -945,7 +1175,7 @@ function startServer(port) {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     if (url.pathname === '/api/health') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ ok: true, app: APP_ID, time: Date.now(), observations: path.basename(OBS_FILE), ...serverInfo() }));
+      res.end(JSON.stringify({ ok: true, app: APP_ID, time: Date.now(), observations: path.basename(OBS_FILE), taskCache: { entries: taskParseCache.size, normalizedEntries: taskNormalizedCache.size, ...taskCacheStats }, ...serverInfo() }));
       return;
     }
     if (url.pathname === '/api/estimate') {
@@ -994,12 +1224,29 @@ function startServer(port) {
       if (firstHeartbeat && tieWindow) setTimeout(() => { focusWindow(); }, 200);
       const data = readTasks();
       const activeCount = data.tasks.filter((t) => ACTIVE.has(t.status)).length;
-      const staleCount = data.tasks.filter((t) => ACTIVE.has(t.status) && Date.now() - (t.updatedAt || 0) > 45000).length;
+      const nowMs = Date.now();
+      const staleCount = data.tasks.filter((t) => ACTIVE.has(t.status) && nowMs - (t.updatedAt || 0) > 45000).length;
+      const baseBody = { ok: true, tasks: data.tasks, errors: data.errors };
+      const revision = crypto.createHash('sha1').update(JSON.stringify(baseBody)).digest('hex').slice(0, 16);
+      const etag = '"' + revision + '"';
+      const headers = {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'ETag': etag,
+        'X-Monitor-Revision': revision,
+      };
+      const inm = String(req.headers['if-none-match'] || '').trim();
+      if (inm && inm.split(',').some((tag) => { const t = tag.trim(); return t === etag || t === 'W/' + etag || t === '*'; })) {
+        res.writeHead(304, headers);
+        res.end();
+        return;
+      }
       const { pid, port, startedAt, uptimeMs, lastStateAt: last, stateRequests: reqs } = serverInfo();
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.writeHead(200, headers);
       res.end(JSON.stringify({
         ok: true,
         serverTime: Date.now(),
+        revision,
         tasks: data.tasks,
         errors: data.errors,
         activeCount,
@@ -1057,6 +1304,7 @@ function launchBrowser(browserPath, url) {
 }
 
 async function openWindow(browserPath, url) {
+  if (process.env.QB_MONITOR_NO_WINDOW === '1') return;
   let path = browserPath;
   try {
     if (!path) path = findBrowser();

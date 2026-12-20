@@ -150,7 +150,14 @@
   .flow-foot { font-size: 12.5px; color: var(--text-2); line-height: 1.5; margin: 14px 0 0; text-align: center; }
 
   /* ---------- 应用页（08/09/10） ---------- */
-  .app { padding: 14px 16px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .app { padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .content-grid { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .overview-col, .list-col { min-width: 0; }
+  .list-col { display: flex; flex-direction: column; gap: 8px; }
+  .list-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 2px 2px 0; }
+  .list-heading h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--title); }
+  #listSummary { font-size: 12px; color: var(--faint); }
+  #list { display: flex; flex-direction: column; gap: 8px; }
   .header { position: relative; margin-bottom: 2px; }
   .header h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; color: var(--title); }
   .status-line { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--text-2); }
@@ -158,6 +165,9 @@
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
   .dot.ok { background: var(--green); box-shadow: 0 0 0 3px rgba(18, 183, 106, .16); }
   .dot.off { background: var(--red); }
+  .dot.doing { background: var(--accent); box-shadow: none; }
+  .dot.err { background: var(--red); box-shadow: none; }
+  .dot.wait { background: var(--amber); box-shadow: none; }
   .logout {
     position: absolute; top: 2px; right: 0; min-width: 44px; min-height: 44px;
     display: flex; align-items: center; justify-content: center;
@@ -166,23 +176,39 @@
   .banner { margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--amber-soft); color: var(--amber); font-size: 13px; text-align: center; }
 
   /* ---------- 整体进度概览卡 ---------- */
-  .overview-card { background: var(--card); border-radius: 22px; padding: 14px 16px; box-shadow: var(--shadow); }
+  .overview-card { background: var(--card); border-radius: 22px; padding: 12px 14px; box-shadow: var(--shadow); }
+  .ov-header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .ov-eyebrow { font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
+  .ov-header .pill { margin-left: auto; height: 22px; font-size: 12px; }
+  .ov-title { margin: 2px 0 8px; font-size: 16.5px; line-height: 1.35; font-weight: 700; color: var(--title); overflow-wrap: anywhere; }
+  .ov-tasks { display: flex; gap: 6px; margin: 0 0 10px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .ov-tasks::-webkit-scrollbar { display: none; }
+  .ov-task {
+    flex: 1 0 128px; max-width: 200px; min-height: 44px; padding: 6px 10px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--field-bg);
+    color: var(--text-2); font-size: 12px; font-weight: 600; text-align: left; cursor: pointer;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .ov-task .ov-task-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ov-task .ov-task-pct { flex: none; font-size: 11px; color: var(--faint); }
+  .ov-task.active { background: var(--accent-soft); border-color: rgba(10, 132, 255, .35); color: var(--accent); }
+  .ov-task.active .ov-task-pct { color: var(--accent); }
   .overview-row1 { display: flex; align-items: center; gap: 14px; }
   .metric-col { flex: 1; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   .metric-label { font-size: 13px; color: var(--text-2); }
   .metric-value { font-size: 22px; font-weight: 700; line-height: 1.15; word-break: break-word; color: var(--title); }
   .metric-value.remaining { color: var(--green); }
   .ring {
-    position: relative; width: 76px; height: 76px; border-radius: 50%; flex-shrink: 0;
+    position: relative; width: 68px; height: 68px; border-radius: 50%; flex-shrink: 0;
     background: conic-gradient(var(--gray-soft) 0 100%);
   }
   .ring-inner {
-    position: absolute; inset: 8px; background: #fff; border-radius: 50%;
+    position: absolute; inset: 7px; background: #fff; border-radius: 50%;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
   }
-  .ring-pct { font-size: 21px; font-weight: 700; line-height: 1.1; color: var(--title); }
-  .ring-label { font-size: 12px; color: var(--text-2); margin-top: 2px; }
-  .overview-row2 { margin-top: 12px; }
+  .ring-pct { font-size: 19px; font-weight: 700; line-height: 1.1; color: var(--title); }
+  .ring-label { font-size: 11px; color: var(--text-2); margin-top: 2px; }
+  .overview-row2 { margin-top: 8px; }
   .metric-total-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .total-label { font-size: 13px; color: var(--text-2); }
   .confidence {
@@ -196,7 +222,7 @@
   .seg-doing { background: var(--accent); }
   .seg-blocked { background: var(--red); }
   .seg-pending { background: var(--amber); }
-  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 10px; }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; margin-top: 8px; }
   .legend-item { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-2); min-width: 0; }
   .legend-dot { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
   .legend-dot.done { background: var(--green); }
@@ -208,7 +234,7 @@
   .ov-empty-sub { font-size: 13px; color: var(--faint); text-align: center; padding: 2px 0 8px; }
 
   /* ---------- 任务卡 ---------- */
-  .card { background: var(--card); border-radius: 22px; padding: 14px 16px; box-shadow: var(--shadow); }
+  .card { background: var(--card); border-radius: 18px; padding: 12px 14px; box-shadow: var(--shadow); }
   .card-top { display: flex; align-items: center; gap: 8px; }
   .pill { display: inline-flex; align-items: center; height: 24px; padding: 0 11px; border-radius: 12px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
   .pill-running { background: var(--accent-soft); color: var(--accent); }
@@ -218,10 +244,10 @@
   .pill-plan { background: var(--gray-soft); color: var(--text-2); }
   .proj { color: var(--text-3); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
   .upd { color: var(--faint); font-size: 12.5px; white-space: nowrap; margin-left: auto; }
-  .card h3 { margin: 8px 0 0; font-size: 19px; font-weight: 700; line-height: 1.35; word-break: break-word; color: var(--title); }
-  .sum { margin: 5px 0 0; color: var(--text-2); font-size: 14px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card h3 { margin: 6px 0 0; font-size: 17px; font-weight: 700; line-height: 1.35; word-break: break-word; color: var(--title); }
+  .sum { margin: 4px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.42; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-  .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; color: var(--text-2); font-size: 13px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 6px; color: var(--text-2); font-size: 12.5px; }
   .meta b { color: var(--text); font-weight: 600; }
   .bar-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
   .bar { flex: 1; height: 5px; border-radius: 3px; background: var(--gray-soft); overflow: hidden; }
@@ -277,6 +303,128 @@
   .empty-card .btn-secondary { width: 100%; height: 48px; margin-top: 10px; border: 1.5px solid var(--accent); border-radius: 14px; background: var(--card); color: var(--accent); font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; cursor: pointer; }
   .empty-foot { margin-top: 16px; font-size: 12px; line-height: 1.45; color: var(--text-2); text-align: center; }
   .who-foot { padding: 10px 16px 22px; text-align: center; color: var(--text-2); font-size: 12px; }
+
+  /* ---------- 我的（A1 清爽） ---------- */
+  #appView {
+    display: flex; flex-direction: column; overflow: hidden;
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    min-height: 0; background: var(--bg);
+  }
+  #progressView, #meView { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+  #meView { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .me-page { padding: 18px 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+  .me-page > h1 { margin: 2px 2px 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; color: var(--title); }
+  .me-card { background: var(--card); border-radius: 22px; padding: 20px; box-shadow: var(--shadow); display: flex; align-items: center; gap: 14px; }
+  .me-avatar {
+    width: 58px; height: 58px; border-radius: 19px; flex: none;
+    background: var(--accent-soft); color: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; font-weight: 700; line-height: 1;
+  }
+  .me-profile { flex: 1; min-width: 0; }
+  .me-name { font-size: 20px; font-weight: 700; line-height: 1.3; color: var(--title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .me-account { margin-top: 4px; font-size: 12.5px; line-height: 1.4; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .me-state-pill {
+    display: inline-flex; align-items: center; gap: 5px; flex: none;
+    min-height: 26px; padding: 3px 10px; border-radius: 13px;
+    background: var(--green-soft); color: var(--green); font-size: 12px; font-weight: 600;
+  }
+  .me-state-pill .dot { width: 6px; height: 6px; background: var(--green); box-shadow: none; }
+  .me-group { background: var(--card); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; }
+  .me-row {
+    width: 100%; min-height: 60px; padding: 10px 14px; border: 0; border-top: 1px solid var(--divider);
+    background: transparent; display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer;
+  }
+  .me-row:first-child { border-top: 0; }
+  .me-row:active { background: var(--field-bg); }
+  .me-row-static { cursor: default; }
+  .me-row-static:active { background: transparent; }
+  .me-row-icon {
+    width: 36px; height: 36px; border-radius: 12px; flex: none;
+    background: var(--accent-soft); color: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .me-row-icon svg { width: 19px; height: 19px; }
+  .me-row-icon.green { background: var(--green-soft); color: var(--green); }
+  .me-switch {
+    width: 56px; min-height: 44px; padding: 0; border: 0; background: transparent; flex: none;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .me-switch-track {
+    position: relative; width: 46px; height: 28px; border-radius: 14px;
+    background: #D5DBE3; transition: background .18s ease;
+  }
+  .me-switch-track::after {
+    content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 3px rgba(17, 24, 39, .22); transition: transform .18s ease;
+  }
+  .me-switch[aria-checked="true"] .me-switch-track { background: var(--green); }
+  .me-switch[aria-checked="true"] .me-switch-track::after { transform: translateX(18px); }
+  .me-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .me-row-title { font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--title); }
+  .me-row-sub { font-size: 12.5px; line-height: 1.35; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .me-chevron { width: 18px; height: 18px; flex: none; color: var(--faint); }
+  .me-row.danger .me-row-title { color: var(--red); }
+  .me-row.danger .me-row-icon { background: var(--red-soft); color: var(--red); }
+  .me-row.danger .me-chevron { color: var(--red); opacity: .55; }
+  .me-foot { margin: 4px 0 0; text-align: center; font-size: 12px; line-height: 1.5; color: var(--faint); }
+  .tabbar {
+    position: relative; flex: none; z-index: 2;
+    display: flex; gap: 8px; padding: 4px 16px 6px;
+    background: rgba(255, 255, 255, .98); border-top: 1px solid var(--line);
+  }
+  .tab-item {
+    flex: 1; min-height: 52px; border: 0; border-radius: 12px; background: transparent;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    color: var(--text-2); font-size: 11.5px; font-weight: 600; cursor: pointer;
+  }
+  .tab-item svg { width: 22px; height: 22px; }
+  .tab-item.active { color: var(--accent); background: var(--accent-soft); }
+
+  /* ---------- 响应式：平板竖屏 / 小横屏 ---------- */
+  @media (min-width: 600px) {
+    #appView {
+      max-width: 720px; margin: 0 auto;
+      border-left: 1px solid var(--line); border-right: 1px solid var(--line);
+      box-shadow: 0 0 40px rgba(17, 24, 39, .04);
+    }
+    .app { padding: 22px 24px 16px; gap: 12px; }
+    .content-grid, .list-col { gap: 12px; }
+    #list { gap: 12px; }
+    .me-page { padding: 24px 24px 28px; }
+    .who-foot { padding: 10px 24px 22px; }
+    .tabbar { padding-left: 24px; padding-right: 24px; }
+  }
+
+  /* ---------- 响应式：平板横屏 / 桌面 ---------- */
+  @media (min-width: 960px) {
+    #appView {
+      max-width: 1200px; flex-direction: row;
+      border: 0; box-shadow: none;
+    }
+    .tabbar {
+      order: -1; width: 96px; flex: 0 0 96px;
+      flex-direction: column; justify-content: flex-start; gap: 10px;
+      padding: 20px 12px; border-top: 0; border-right: 1px solid var(--line);
+      background: var(--card);
+    }
+    .tab-item { flex: none; min-height: 64px; border-radius: 16px; }
+    #progressView { flex: 1; min-width: 0; }
+    .app { padding: 22px 28px 20px; gap: 14px; }
+    .header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 18px; }
+    .header h1 { grid-row: 1 / 3; }
+    .status-line { margin-top: 0; justify-content: flex-end; }
+    .header-stats { margin-top: 4px; justify-content: flex-end; }
+    .content-grid {
+      display: grid; grid-template-columns: minmax(280px, 330px) minmax(0, 1fr);
+      gap: 18px; align-items: start;
+    }
+    .overview-col { position: sticky; top: 0; }
+    #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; align-items: start; }
+    .me-page { padding: 28px 32px 32px; }
+    .me-page > * { width: 100%; max-width: 720px; margin-left: auto; margin-right: auto; }
+    .who-foot { padding: 8px 28px 22px; }
+  }
 </style>
 </head>
 <body>
@@ -335,18 +483,93 @@
 </div>
 
 <div id="appView" hidden>
-  <div class="app">
-    <header class="header">
-      <h1>Agent 进度</h1>
-      <div class="status-line"><span id="syncDot" class="dot"></span><span id="syncText">连接中…</span></div>
-      <div class="header-stats" id="headerStats"></div>
-      <button id="logoutBtn" class="logout" type="button">退出</button>
-    </header>
-    <div id="netBanner" class="banner" hidden>网络断开，正在自动重连…</div>
-    <section id="overview" data-role="overview-card"></section>
-    <main id="list"></main>
+  <div id="progressView">
+    <div class="app">
+      <header class="header">
+        <h1>Agent 进度</h1>
+        <div class="status-line"><span id="syncDot" class="dot"></span><span id="syncText">连接中…</span></div>
+        <div class="header-stats" id="headerStats"></div>
+      </header>
+      <div id="netBanner" class="banner" hidden>网络断开，正在自动重连…</div>
+      <div class="content-grid">
+        <div class="overview-col">
+          <section id="overview" data-role="overview-card"></section>
+        </div>
+        <div class="list-col">
+          <div class="list-heading"><h2>任务列表</h2><span id="listSummary"></span></div>
+          <main id="list"></main>
+        </div>
+      </div>
+    </div>
+    <footer class="who-foot" id="who"></footer>
   </div>
-  <footer class="who-foot" id="who"></footer>
+
+  <div id="meView" class="me-page" hidden>
+    <h1>我的</h1>
+    <section class="me-card" data-role="me-card">
+      <div class="me-avatar" id="meAvatar" aria-hidden="true">A</div>
+      <div class="me-profile">
+        <div class="me-name" id="meName">当前账号</div>
+        <div class="me-account" id="meAccount">统一账号登录</div>
+      </div>
+      <span class="me-state-pill"><span class="dot"></span>已登录</span>
+    </section>
+
+    <section class="me-group" aria-label="账号与服务器">
+      <button class="me-row" id="meConfigBtn" type="button">
+        <span class="me-row-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
+        </span>
+        <span class="me-row-text"><span class="me-row-title">服务器配置</span><span class="me-row-sub">查看和管理当前连接的服务器</span></span>
+        <svg class="me-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+    </section>
+
+    <section class="me-group" aria-label="应用更新">
+      <div class="me-row me-row-static">
+        <span class="me-row-icon green" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M8 11l4 4 4-4"/><path d="M5 19h14"/></svg>
+        </span>
+        <span class="me-row-text"><span class="me-row-title">自动更新</span><span class="me-row-sub">有新版本时自动下载并提示安装</span></span>
+        <button class="me-switch" id="autoUpdateToggle" type="button" role="switch" aria-checked="true" aria-label="自动更新"><span class="me-switch-track"></span></button>
+      </div>
+      <button class="me-row" id="checkUpdateBtn" type="button">
+        <span class="me-row-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 10-2.3 6.3"/><path d="M20 4v7h-7"/></svg>
+        </span>
+        <span class="me-row-text"><span class="me-row-title">检查更新</span><span class="me-row-sub" id="updateStatus">当前版本 0.0.4</span></span>
+        <svg class="me-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+    </section>
+
+    <section class="me-group" aria-label="账号操作">
+      <button class="me-row" id="switchAccountBtn" type="button">
+        <span class="me-row-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c1.2-3 3.3-4.5 5.5-4.5s4.3 1.5 5.5 4.5"/><path d="M16 7h4M18 5l2 2-2 2"/></svg>
+        </span>
+        <span class="me-row-text"><span class="me-row-title">切换账号</span><span class="me-row-sub">返回登录页，使用其他统一账号登录</span></span>
+        <svg class="me-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+      <button class="me-row danger" id="logoutBtn" type="button">
+        <span class="me-row-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H6a2 2 0 00-2 2v10a2 2 0 002 2h4"/><path d="M14 8l4 4-4 4M18 12H9"/></svg>
+        </span>
+        <span class="me-row-text"><span class="me-row-title">退出登录</span><span class="me-row-sub">清除本机登录状态</span></span>
+      </button>
+    </section>
+    <p class="me-foot">Agent 实时进度 · 手机端</p>
+  </div>
+
+  <nav class="tabbar" id="tabbar" aria-label="主导航">
+    <button class="tab-item active" id="tabProgress" type="button" aria-selected="true" data-tab="progress">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18V9M10 18V5M16 18v-7M22 18H2"/></svg>
+      <span>进度</span>
+    </button>
+    <button class="tab-item" id="tabMe" type="button" aria-selected="false" data-tab="me">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.4-3.6 4-5.4 7-5.4s5.6 1.8 7 5.4"/></svg>
+      <span>我的</span>
+    </button>
+  </nav>
 </div>
 
 <script>
@@ -369,6 +592,10 @@
   var user = null;
   var data = null;
   var lastSig = '';
+  // 增量同步状态：stateRev/stateEpoch 为 null/空表示旧服务端或尚未拿到完整基线（走全量轮询）。
+  var stateRev = null;
+  var stateEpoch = '';
+  var stateEtag = '';
   var expanded = {};
   var failCount = 0;
   var pollTimer = null;
@@ -592,6 +819,7 @@
     var wrap = document.querySelector && document.querySelector('.login-wrap'); if (wrap && wrap.style) wrap.style.display = 'flex';
     var err = $('loginErr');
     if (err) { err.hidden = !msg; err.textContent = msg || ''; }
+    var ub = $('unifiedLoginBtn'); if (ub) ub.disabled = false;
     stopPoll();
   }
   function showApp() {
@@ -600,14 +828,52 @@
     var login = $('loginView'); if (login) login.hidden = true;
     var flow = $('authFlow'); if (flow) flow.hidden = true;
     var app = $('appView'); if (app) app.hidden = false;
+    showAppTab('progress');
+    renderMe({ user: user || {} });
     startPoll();
+  }
+  function showAppTab(tab) {
+    var isMe = tab === 'me';
+    var progress = $('progressView'); if (progress) progress.hidden = isMe;
+    var me = $('meView'); if (me) me.hidden = !isMe;
+    var tp = $('tabProgress'); var tm = $('tabMe');
+    if (tp) {
+      tp.className = 'tab-item' + (isMe ? '' : ' active');
+      if (tp.setAttribute) tp.setAttribute('aria-selected', isMe ? 'false' : 'true');
+    }
+    if (tm) {
+      tm.className = 'tab-item' + (isMe ? ' active' : '');
+      if (tm.setAttribute) tm.setAttribute('aria-selected', isMe ? 'true' : 'false');
+    }
+    if (isMe) renderMe(data || { user: user || {} });
+    try {
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+    } catch (e) {}
+  }
+  function renderMe(j) {
+    var u = (j && j.user) || user || {};
+    var name = u.name || u.username || '当前账号';
+    var initial = String(name).trim().charAt(0).toUpperCase() || 'A';
+    var av = $('meAvatar'); if (av) av.textContent = initial;
+    var nm = $('meName'); if (nm) nm.textContent = name;
+    var ac = $('meAccount');
+    if (ac) ac.textContent = u.id ? ('统一账号 ID：' + u.id) : (u.username ? ('统一账号：' + u.username) : '统一账号登录');
+  }
+  function resetSyncState() {
+    stateRev = null;
+    stateEpoch = '';
+    stateEtag = '';
+    lastSig = '';
   }
   function clearAuth() {
     token = ''; user = null; data = null; lastSig = '';
+    resetSyncState();
     try { localStorage.removeItem(TOK); localStorage.removeItem(USR); } catch (e) {}
   }
   function saveAuth(t, u) {
     token = t; user = u;
+    resetSyncState();
     try { localStorage.setItem(TOK, t); localStorage.setItem(USR, JSON.stringify(u)); } catch (e) {}
   }
 
@@ -1174,6 +1440,7 @@
     var u = j.user || user || {};
     var who = $('who');
     if (who) who.textContent = (u.name ? '当前账号：' + u.name + ' · ' : '') + (j.syncedAt ? '数据同步于 ' + rel(j.syncedAt, now) : '');
+    renderMe(j);
   }
 
   function renderSummaryOnly(j) {
@@ -1195,6 +1462,7 @@
     var u = j.user || user || {};
     var who = $('who');
     if (who) who.textContent = (u.name ? '当前账号：' + u.name + ' · ' : '') + (j.syncedAt ? '数据同步于 ' + rel(j.syncedAt, now) : '');
+    renderMe(j);
   }
 
   function tick() {
@@ -1206,23 +1474,52 @@
     renderSummaryOnly({ serverTime: now, syncedAt: data.syncedAt, user: data.user });
   }
 
+  function sortTaskList(list) {
+    list.sort(function (a, b) {
+      var aa = ACTIVE[a.status] ? 0 : 1;
+      var bb = ACTIVE[b.status] ? 0 : 1;
+      if (aa !== bb) return aa - bb;
+      return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
+    });
+    return list;
+  }
+
   function refresh() {
     if (!token) { showLogin(); return Promise.resolve(); }
-    return fetch('api/v1/state', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal: AbortSignal.timeout(10000) })
+    var url = 'api/v1/state';
+    if (stateRev !== null && stateEpoch) {
+      url += '?since=' + encodeURIComponent(String(stateRev)) + '&epoch=' + encodeURIComponent(stateEpoch);
+    }
+    var headers = { Authorization: 'Bearer ' + token };
+    if (stateEtag) headers['If-None-Match'] = stateEtag;
+    var respEtag = '';
+    return fetch(url, { headers: headers, cache: 'no-store', signal: AbortSignal.timeout(10000) })
       .then(function (r) {
         if (r.status === 401) {
           clearAuth();
           showLogin('登录已失效，请重新登录');
           return null;
         }
+        if (r.status === 304) return { notModified: true };
         if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
+        try {
+          if (r.headers && typeof r.headers.get === 'function') respEtag = r.headers.get('etag') || '';
+        } catch (e) {}
+        return r.json().then(function (body) { return { body: body, etag: respEtag }; });
       })
-      .then(function (j) {
+      .then(function (wrap) {
+        if (!wrap) return;
+        if (wrap.notModified) {
+          failCount = 0;
+          if (data) data.serverTime = Date.now();
+          tick();
+          return;
+        }
+        var j = wrap.body;
+        var etag = wrap.etag || '';
         if (!j) return;
         if (!j.ok) throw new Error(j.error || '请求失败');
         failCount = 0;
-        data = j;
         if (j.user) { user = j.user; try { localStorage.setItem(USR, JSON.stringify(user)); } catch (e) {} }
         if (user && user.mustChangePassword) {
           var banner = $('netBanner');
@@ -1230,6 +1527,112 @@
         } else {
           var banner2 = $('netBanner');
           if (banner2) banner2.hidden = true;
+        }
+
+        // 1) 增量响应：按 upsert / delete 合并本地任务，避免整页重绘
+        if (j.delta === true) {
+          if (stateRev === null || !stateEpoch || !data) {
+            // 缺少完整基线（例如服务端重启或首次进入）：回退全量拉取
+            resetSyncState();
+            data = null;
+            return refresh();
+          }
+          if (j.epoch && String(j.epoch) !== stateEpoch) {
+            resetSyncState();
+            data = null;
+            return refresh();
+          }
+          var prevState = (data && data.state) || {};
+          var map = {};
+          var order = [];
+          var prevList = Array.isArray(prevState.tasks) ? prevState.tasks : [];
+          for (var i = 0; i < prevList.length; i++) {
+            var t = prevList[i];
+            if (!t || t.id == null) continue;
+            var tid = String(t.id);
+            if (!map[tid]) order.push(tid);
+            map[tid] = t;
+          }
+          var deletes = Array.isArray(j.delete) ? j.delete : (Array.isArray(j.deletes) ? j.deletes : []);
+          for (var d = 0; d < deletes.length; d++) {
+            var did = String(deletes[d]);
+            if (map[did]) { delete map[did]; }
+          }
+          var upserts = Array.isArray(j.upsert) ? j.upsert : [];
+          for (var u = 0; u < upserts.length; u++) {
+            var ut = upserts[u];
+            if (!ut || ut.id == null) continue;
+            var uid = String(ut.id);
+            if (!map[uid]) order.push(uid);
+            map[uid] = ut;
+          }
+          var merged = [];
+          for (var k = 0; k < order.length; k++) {
+            if (map[order[k]]) merged.push(map[order[k]]);
+          }
+          sortTaskList(merged);
+          var nextState = Object.assign({}, prevState, j.meta || {}, { tasks: merged });
+          data = Object.assign({}, data, {
+            ok: true,
+            rev: typeof j.rev === 'number' ? j.rev : data.rev,
+            epoch: j.epoch || stateEpoch,
+            serverTime: j.serverTime || Date.now(),
+            syncedAt: j.syncedAt || data.syncedAt,
+            lastSeenAt: j.lastSeenAt || data.lastSeenAt || 0,
+            user: j.user || data.user,
+            state: nextState,
+          });
+          if (typeof j.rev === 'number') stateRev = j.rev;
+          if (j.epoch) stateEpoch = String(j.epoch);
+          if (etag) stateEtag = etag;
+          var dsig = JSON.stringify({ tasks: merged });
+          if (dsig !== lastSig) {
+            lastSig = dsig;
+            renderAll(data);
+          }
+          tick();
+          return;
+        }
+
+        // 2) 无变化：服务端确认版本相同，只刷新时钟与在线状态
+        if (j.unchanged === true) {
+          if (stateRev === null || !stateEpoch) {
+            resetSyncState();
+            data = null;
+            tick();
+            return;
+          }
+          if (etag) stateEtag = etag;
+          if (typeof j.rev === 'number') stateRev = j.rev;
+          if (j.epoch) stateEpoch = String(j.epoch);
+          if (data) {
+            data = Object.assign({}, data, {
+              rev: typeof j.rev === 'number' ? j.rev : data.rev,
+              epoch: data.epoch || j.epoch,
+              serverTime: j.serverTime || Date.now(),
+              syncedAt: j.syncedAt || data.syncedAt,
+              lastSeenAt: j.lastSeenAt || data.lastSeenAt || 0,
+              user: j.user || data.user,
+            });
+            if (j.meta && data.state) {
+              data.state = Object.assign({}, data.state, j.meta, { tasks: data.state.tasks || [] });
+            }
+          }
+          tick();
+          return;
+        }
+
+        // 3) 全量响应：旧服务端、首次连接或 needFull
+        data = j;
+        if (j.epoch && typeof j.rev === 'number') {
+          stateRev = j.rev;
+          stateEpoch = String(j.epoch);
+          stateEtag = etag || '';
+        } else {
+          // 旧服务端没有 rev/epoch：保持旧版全量轮询，不做条件请求
+          stateRev = null;
+          stateEpoch = '';
+          stateEtag = '';
         }
         var sig = JSON.stringify({ tasks: j.state ? j.state.tasks : null });
         if (sig !== lastSig) {
@@ -1307,15 +1710,53 @@
       });
   });
 
-  var logoutBtn = $('logoutBtn');
-  if (logoutBtn) logoutBtn.addEventListener('click', function () {
+  function performLogout() {
     var t = token;
     clearAuth();
     showLogin();
     if (t) {
       fetch('api/v1/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: '{}' }).catch(function () {});
     }
+  }
+  var logoutBtn = $('logoutBtn');
+  if (logoutBtn) logoutBtn.addEventListener('click', performLogout);
+  var switchAccountBtn = $('switchAccountBtn');
+  if (switchAccountBtn) switchAccountBtn.addEventListener('click', performLogout);
+  var meConfigBtn = $('meConfigBtn');
+  if (meConfigBtn) meConfigBtn.addEventListener('click', openServerConfig);
+  var AUTO_UPDATE_KEY = 'agent_monitor_auto_update_v1';
+  function isAutoUpdateOn() {
+    try {
+      var v = localStorage.getItem(AUTO_UPDATE_KEY);
+      return v == null ? true : v === '1';
+    } catch (e) { return true; }
+  }
+  function renderAutoUpdate() {
+    var sw = $('autoUpdateToggle');
+    if (sw && sw.setAttribute) sw.setAttribute('aria-checked', isAutoUpdateOn() ? 'true' : 'false');
+  }
+  var autoUpdateToggle = $('autoUpdateToggle');
+  if (autoUpdateToggle) autoUpdateToggle.addEventListener('click', function () {
+    var next = !isAutoUpdateOn();
+    try { localStorage.setItem(AUTO_UPDATE_KEY, next ? '1' : '0'); } catch (e) {}
+    renderAutoUpdate();
+    var h = window.AndroidHost || null;
+    if (h && typeof h.setAutoUpdate === 'function') {
+      try { h.setAutoUpdate(!!next); } catch (e) {}
+    }
   });
+  var checkUpdateBtn = $('checkUpdateBtn');
+  if (checkUpdateBtn) checkUpdateBtn.addEventListener('click', function () {
+    var h = window.AndroidHost || null;
+    if (h && typeof h.checkUpdate === 'function') {
+      try { h.checkUpdate(); } catch (e) {}
+    }
+  });
+  renderAutoUpdate();
+  var tabProgressBtn = $('tabProgress');
+  if (tabProgressBtn) tabProgressBtn.addEventListener('click', function () { showAppTab('progress'); });
+  var tabMeBtn = $('tabMe');
+  if (tabMeBtn) tabMeBtn.addEventListener('click', function () { showAppTab('me'); });
 
   var list = $('list');
   if (list) list.addEventListener('click', function (ev) {

@@ -264,8 +264,28 @@ async function main() {
     check('10 管理服务器按钮可用', await evalJs(cdp, 'document.getElementById("btn-server-switch") !== null && !document.getElementById("btn-server-switch").disabled'));
     await shoot(cdp, '10-tasks-empty.png');
 
-    // ---- 通用布局/资源断言（空态与首页各查一次） ----
-    for (const [label, sel] of [['08', '[data-role="task-card"]'], ['10', '[data-role="empty-card"]']]) {
+    // ---- 11 我的页（A1 清爽） ----
+    await evalJs(cdp, 'document.getElementById("tabMe").click(); "ok"');
+    await wait(250);
+    check('11 我的页可见、进度页隐藏', await evalJs(cdp, 'document.getElementById("meView").hidden === false && document.getElementById("progressView").hidden === true'));
+    check('11 我的页展示当前账号 demo-1024', await evalJs(cdp, 'document.getElementById("meName").innerText === "demo-1024" && document.getElementById("meAvatar").innerText === "D"'));
+    check('11 我的页含服务器配置/切换账号/退出登录', await evalJs(cdp, '["meConfigBtn","switchAccountBtn","logoutBtn"].every(id => { const el = document.getElementById(id); return el && el.offsetParent !== null && el.innerText.trim().length > 0; })'));
+    check('11 底部导航「我的」为选中态', await evalJs(cdp, 'document.getElementById("tabMe").classList.contains("active") && document.getElementById("tabMe").getAttribute("aria-selected") === "true"'));
+    check('12 我的页含自动更新开关与检查更新入口', await evalJs(cdp, 'document.getElementById("autoUpdateToggle").getAttribute("aria-checked") === "true" && document.getElementById("checkUpdateBtn").offsetParent !== null && document.body.innerText.includes("自动更新") && document.body.innerText.includes("当前版本 0.0.4")'));
+    await evalJs(cdp, 'document.getElementById("autoUpdateToggle").click(); "ok"');
+    check('12 自动更新开关可切换为关闭', await evalJs(cdp, 'document.getElementById("autoUpdateToggle").getAttribute("aria-checked") === "false" && localStorage.getItem("agent_monitor_auto_update_v1") === "0"'));
+    await evalJs(cdp, 'document.getElementById("autoUpdateToggle").click(); "ok"');
+    check('12 自动更新开关可恢复开启', await evalJs(cdp, 'document.getElementById("autoUpdateToggle").getAttribute("aria-checked") === "true" && localStorage.getItem("agent_monitor_auto_update_v1") === "1"'));
+    await shoot(cdp, '11-me-page.png');
+    await shoot(cdp, '12-me-auto-update.png');
+    await evalJs(cdp, 'document.getElementById("tabProgress").click(); "ok"');
+    await wait(150);
+    check('11 点「进度」可返回监控页', await evalJs(cdp, 'document.getElementById("progressView").hidden === false && document.getElementById("meView").hidden === true && document.getElementById("tabProgress").classList.contains("active")'));
+    await evalJs(cdp, 'document.getElementById("tabMe").click(); "ok"');
+    await wait(150);
+
+    // ---- 通用布局/资源断言（首页/空态/我的页各查一次） ----
+    for (const [label, sel] of [['08', '[data-role="task-card"]'], ['10', '[data-role="empty-card"]'], ['11', '[data-role="me-card"]']]) {
       const metrics = await evalJs(cdp, 'JSON.stringify({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, iw: window.innerWidth, ih: window.innerHeight})');
       const m = JSON.parse(metrics);
       check(`${label} 视口 390×844`, m.iw === 390 && m.ih === 844, JSON.stringify(m));
