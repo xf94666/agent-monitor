@@ -13,13 +13,13 @@
   :root {
     color-scheme: light;
     --bg: #F2F4F7; --card: #FFFFFF; --line: #EEF1F4; --divider: #EEF1F4;
-    --text: #1C1F24; --text-2: #6B7280; --text-3: #6B7280; --faint: #9AA1AC;
-    --accent: #0A84FF; --accent-soft: #E8F1FF;
-    --green: #34C759; --green-soft: #E7F8EC;
-    --red: #E5484D; --red-soft: #FDECEC;
-    --amber: #B8741A; --amber-soft: #FCF3E2;
-    --gray-soft: #F2F4F7;
-    --shadow: 0 1px 2px rgba(28, 31, 36, .06), 0 6px 18px rgba(28, 31, 36, .05);
+    --title: #111827; --text: #111827; --text-2: #6B7280; --text-3: #6B7280; --faint: #9CA3AF;
+    --accent: #0A84FF; --accent-soft: #E8F3FF;
+    --green: #12B76A; --green-soft: #E7F7EF;
+    --red: #E5484D; --red-soft: #FFF0F0;
+    --amber: #B4741A; --amber-soft: #FFF4D6;
+    --field-bg: #F9FAFB; --gray-soft: #F2F4F7;
+    --shadow: 0 1px 3px rgba(17, 24, 39, .06), 0 8px 24px rgba(17, 24, 39, .06);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
@@ -31,59 +31,146 @@
   button, input { font: inherit; color: inherit; }
   [hidden] { display: none !important; }
 
-  /* ---------- 登录页 ---------- */
-  .login-wrap { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px 20px; }
+  /* ---------- 登录页（02） ---------- */
+  .login-wrap { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 16px 16px 20px; }
   .login-card {
     width: 100%; max-width: 400px; background: var(--card); border: 1px solid var(--line);
-    border-radius: 20px; padding: 28px 22px 24px; box-shadow: var(--shadow);
+    border-radius: 22px; padding: 32px 28px 26px; box-shadow: var(--shadow);
   }
-  .brand {
-    width: 56px; height: 56px; border-radius: 16px; margin: 0 auto 16px;
+  .brand { text-align: center; margin-bottom: 26px; }
+  .brand-icon {
+    width: 64px; height: 64px; border-radius: 20px; margin: 0 auto 18px;
     display: flex; align-items: center; justify-content: center;
     background: var(--accent-soft); color: var(--accent);
   }
-  .brand svg { width: 30px; height: 30px; }
-  .login-card h1 { margin: 0; text-align: center; font-size: 30px; font-weight: 700; letter-spacing: -.2px; }
-  .login-card .sub { margin: 8px 0 24px; text-align: center; color: var(--text-2); font-size: 13px; }
+  .brand-icon svg { width: 32px; height: 32px; }
+  .login-card h1 { margin: 0 0 8px; text-align: center; font-size: 30px; font-weight: 700; letter-spacing: -.01em; color: var(--title); }
+  .login-card .sub { margin: 0; text-align: center; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+
+  .primary-btn {
+    width: 100%; height: 52px; border: 0; border-radius: 14px; background: var(--accent); color: #fff;
+    font-weight: 600; font-size: 16px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  .primary-btn:disabled { opacity: .6; }
+  .btn-primary-title { font-size: 16px; font-weight: 600; line-height: 1.25; }
+  .btn-primary-note { font-size: 12px; line-height: 1.25; color: rgba(255, 255, 255, .85); }
+  .btn-subnote { text-align: center; font-size: 12.5px; color: var(--text-2); margin: 10px 0 0; }
+
+  .or-divider { display: flex; align-items: center; gap: 12px; margin: 24px 0 18px; color: var(--faint); font-size: 12.5px; }
+  .or-divider::before, .or-divider::after { content: ''; flex: 1; min-width: 0; height: 1px; background: var(--line); }
+
   .field { display: block; margin-bottom: 14px; }
   .field span { display: block; margin-bottom: 6px; color: var(--text-2); font-size: 12.5px; }
   .field input {
-    width: 100%; height: 48px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line);
-    background: var(--gray-soft); outline: none; font-size: 16px; -webkit-appearance: none; appearance: none;
+    width: 100%; height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--field-bg); outline: none; font-size: 14px; -webkit-appearance: none; appearance: none;
   }
-  .field input:focus { border-color: var(--accent); background: var(--card); box-shadow: 0 0 0 3px rgba(10, 132, 255, .14); }
-  .err { margin: 2px 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--red-soft); color: var(--red); font-size: 13px; }
-  .primary-btn {
-    width: 100%; height: 48px; border: 0; border-radius: 14px; background: var(--accent); color: #fff;
-    font-weight: 600; font-size: 16px; cursor: pointer;
-  }
-  .primary-btn:disabled { opacity: .6; }
-  .or-divider { display: flex; align-items: center; gap: 10px; margin: 18px 0 16px; color: var(--text-2); font-size: 13px; }
-  .or-divider::before, .or-divider::after { content: ''; flex: 1; min-width: 0; height: 1px; background: var(--line); }
-  .login-card .foot { margin: 18px 0 0; text-align: center; color: var(--text-2); font-size: 12px; }
+  .field input::placeholder { color: var(--faint); }
+  .field input:focus { border-color: var(--accent); background: var(--card); }
 
-  /* ---------- 应用页 ---------- */
-  .app { padding: 18px 16px 24px; display: flex; flex-direction: column; gap: 10px; }
+  .err { margin: 2px 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--red-soft); color: var(--red); font-size: 13px; }
+  .secondary-btn {
+    width: 100%; height: 52px; border: 1.5px solid var(--accent); border-radius: 14px;
+    background: var(--card); color: var(--accent); font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 4px;
+  }
+  .login-card .foot { margin: 18px 0 0; text-align: center; color: var(--text-2); font-size: 12.5px; }
+  .status { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; font-size: 12.5px; color: var(--text-2); }
+  .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(18, 183, 106, .15); }
+
+  /* ---------- 统一登录过渡卡（05/06/07） ---------- */
+  .flow-wrap { min-height: 100dvh; padding: 18px 16px 20px; }
+  .flow-status-line { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-2); margin-bottom: 16px; }
+  .flow-status-line .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .flow-status-line .sep { color: var(--line); }
+  .flow-card {
+    background: var(--card); border-radius: 22px; box-shadow: var(--shadow);
+    padding: 32px 22px 26px; display: flex; flex-direction: column; align-items: center; text-align: center;
+  }
+  .flow-icon {
+    width: 64px; height: 64px; border-radius: 18px; margin-bottom: 20px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .flow-icon.brand-grad { background: linear-gradient(135deg, var(--accent) 0%, #5AC8FF 100%); color: #fff; }
+  .flow-icon.brand-soft { background: var(--accent-soft); color: var(--accent); }
+  .flow-icon.check { background: var(--green-soft); color: var(--green); }
+  .flow-icon svg { width: 30px; height: 30px; }
+  .badge-pill {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 3px 12px; border-radius: 13px;
+    font-size: 12.5px; font-weight: 600; line-height: 18px; background: var(--amber-soft); color: var(--amber);
+  }
+  .badge-pill.green { background: var(--green-soft); color: var(--green); }
+  .flow-title { font-size: 23px; font-weight: 700; line-height: 1.3; color: var(--title); margin-top: 14px; }
+  .flow-desc { font-size: 14px; color: var(--text-2); line-height: 1.55; margin: 10px 0 0; }
+
+  .flow-mini { display: flex; align-items: stretch; gap: 5px; width: 100%; margin: 18px 0 4px; flex-wrap: nowrap; }
+  .fm-step { flex: 1 1 0; min-width: 0; padding: 8px 4px; border-radius: 12px; font-size: 12px; line-height: 1.3; text-align: center; background: var(--bg); color: var(--text-2); }
+  .fm-step .fm-caption { display: block; font-size: 11.5px; margin-top: 3px; }
+  .fm-step.done { background: var(--green-soft); color: var(--green); }
+  .fm-step.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .fm-step.todo { background: var(--bg); color: var(--text-2); }
+  .fm-arrow { flex: 0 0 auto; align-self: center; color: var(--text-2); font-size: 12px; }
+
+  .account-row {
+    width: 100%; display: flex; align-items: center; gap: 10px; margin-top: 18px;
+    background: var(--field-bg); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; text-align: left;
+  }
+  .avatar {
+    width: 36px; height: 36px; border-radius: 50%; flex: 0 0 auto;
+    background: var(--accent-soft); color: var(--accent);
+    display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700;
+  }
+  .account-row .who, .step-item .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .account-row .name { font-size: 15px; font-weight: 700; line-height: 1.3; color: var(--title); }
+  .account-row .sub { font-size: 12.5px; line-height: 1.35; color: var(--text-2); }
+
+  .step-list { width: 100%; display: flex; flex-direction: column; gap: 2px; margin-top: 18px; text-align: left; }
+  .step-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 4px; }
+  .step-item .badge {
+    width: 22px; height: 22px; border-radius: 50%; flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700;
+  }
+  .step-item .badge.done { background: var(--green-soft); color: var(--green); }
+  .step-item .badge.doing { background: var(--accent-soft); color: var(--accent); }
+  .step-item .badge.doing i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .step-item .who { flex: 1; gap: 1px; }
+  .step-item .main { font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--title); }
+  .step-item .sub { font-size: 12.5px; line-height: 1.35; color: var(--text-2); }
+  .step-item .tag { margin-left: auto; font-size: 12.5px; font-weight: 600; line-height: 1.35; white-space: nowrap; }
+  .step-item .tag.done { color: var(--green); }
+  .step-item .tag.doing { color: var(--accent); }
+
+  .flow-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; margin-top: 16px; }
+  .flow-actions .btn {
+    width: 100%; border: none; border-radius: 14px; font-size: 16px; font-weight: 600; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; min-height: 44px;
+  }
+  .flow-actions .btn-primary { height: 52px; background: var(--accent); color: #fff; box-shadow: 0 6px 14px rgba(10, 132, 255, .26); }
+  .flow-actions .btn-secondary { min-height: 48px; background: var(--card); color: var(--text-2); border: 1px solid var(--line); font-weight: 500; }
+  .flow-foot { font-size: 12.5px; color: var(--text-2); line-height: 1.5; margin: 14px 0 0; text-align: center; }
+
+  /* ---------- 应用页（08/09/10） ---------- */
+  .app { padding: 14px 16px 14px; display: flex; flex-direction: column; gap: 8px; }
   .header { position: relative; margin-bottom: 2px; }
-  .header h1 { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -.2px; line-height: 1.2; }
+  .header h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; color: var(--title); }
   .status-line { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--text-2); }
-  .header-stats { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--text-3); }
+  .header-stats { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; color: var(--text-3); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
-  .dot.ok { background: var(--green); box-shadow: 0 0 0 3px rgba(52, 199, 89, .16); }
+  .dot.ok { background: var(--green); box-shadow: 0 0 0 3px rgba(18, 183, 106, .16); }
   .dot.off { background: var(--red); }
   .logout {
-    position: absolute; top: 4px; right: 0; min-width: 44px; min-height: 44px;
+    position: absolute; top: 2px; right: 0; min-width: 44px; min-height: 44px;
     display: flex; align-items: center; justify-content: center;
     font-size: 13px; color: var(--text-3); background: transparent; border: none; cursor: pointer;
   }
   .banner { margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--amber-soft); color: var(--amber); font-size: 13px; text-align: center; }
 
   /* ---------- 整体进度概览卡 ---------- */
-  .overview-card { background: var(--card); border-radius: 20px; padding: 16px; box-shadow: var(--shadow); }
+  .overview-card { background: var(--card); border-radius: 22px; padding: 14px 16px; box-shadow: var(--shadow); }
   .overview-row1 { display: flex; align-items: center; gap: 14px; }
-  .metric-col { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .metric-col { flex: 1; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   .metric-label { font-size: 13px; color: var(--text-2); }
-  .metric-value { font-size: 25px; font-weight: 700; line-height: 1.1; word-break: break-word; }
+  .metric-value { font-size: 22px; font-weight: 700; line-height: 1.15; word-break: break-word; color: var(--title); }
   .metric-value.remaining { color: var(--green); }
   .ring {
     position: relative; width: 76px; height: 76px; border-radius: 50%; flex-shrink: 0;
@@ -93,24 +180,24 @@
     position: absolute; inset: 8px; background: #fff; border-radius: 50%;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
   }
-  .ring-pct { font-size: 23px; font-weight: 700; line-height: 1.1; }
-  .ring-label { font-size: 13px; color: var(--text-2); margin-top: 2px; }
-  .overview-row2 { margin-top: 14px; }
+  .ring-pct { font-size: 21px; font-weight: 700; line-height: 1.1; color: var(--title); }
+  .ring-label { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+  .overview-row2 { margin-top: 12px; }
   .metric-total-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .total-label { font-size: 13px; color: var(--text-2); }
   .confidence {
     display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 11px;
-    background: var(--amber-soft); color: var(--amber); font-size: 13px; font-weight: 600;
+    background: var(--amber-soft); color: var(--amber); font-size: 12.5px; font-weight: 600;
   }
-  .total-value { font-size: 19px; font-weight: 700; }
-  .segment-bar { display: flex; height: 7px; border-radius: 4px; overflow: hidden; margin-top: 10px; background: var(--gray-soft); }
+  .total-value { font-size: 17px; font-weight: 700; color: var(--title); }
+  .segment-bar { display: flex; height: 7px; border-radius: 4px; overflow: hidden; margin-top: 8px; background: var(--line); }
   .segment-bar > i { display: block; height: 100%; }
   .seg-done { background: var(--green); }
   .seg-doing { background: var(--accent); }
   .seg-blocked { background: var(--red); }
   .seg-pending { background: var(--amber); }
-  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 12px; }
-  .legend-item { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-2); min-width: 0; }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 10px; }
+  .legend-item { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-2); min-width: 0; }
   .legend-dot { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
   .legend-dot.done { background: var(--green); }
   .legend-dot.doing { background: var(--accent); }
@@ -121,21 +208,21 @@
   .ov-empty-sub { font-size: 13px; color: var(--faint); text-align: center; padding: 2px 0 8px; }
 
   /* ---------- 任务卡 ---------- */
-  .card { background: var(--card); border-radius: 20px; padding: 16px; box-shadow: var(--shadow); }
+  .card { background: var(--card); border-radius: 22px; padding: 14px 16px; box-shadow: var(--shadow); }
   .card-top { display: flex; align-items: center; gap: 8px; }
-  .pill { display: inline-flex; align-items: center; height: 24px; padding: 0 11px; border-radius: 12px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .pill { display: inline-flex; align-items: center; height: 24px; padding: 0 11px; border-radius: 12px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
   .pill-running { background: var(--accent-soft); color: var(--accent); }
   .pill-stalled, .pill-err { background: var(--red-soft); color: var(--red); }
   .pill-done { background: var(--green-soft); color: var(--green); }
   .pill-wait { background: var(--amber-soft); color: var(--amber); }
   .pill-plan { background: var(--gray-soft); color: var(--text-2); }
   .proj { color: var(--text-3); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
-  .upd { color: var(--text-3); font-size: 13px; white-space: nowrap; margin-left: auto; }
-  .card h3 { margin: 10px 0 0; font-size: 21px; font-weight: 700; line-height: 1.35; word-break: break-word; }
-  .sum { margin: 6px 0 0; color: var(--text-2); font-size: 14px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .upd { color: var(--faint); font-size: 12.5px; white-space: nowrap; margin-left: auto; }
+  .card h3 { margin: 8px 0 0; font-size: 19px; font-weight: 700; line-height: 1.35; word-break: break-word; color: var(--title); }
+  .sum { margin: 5px 0 0; color: var(--text-2); font-size: 14px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
   /* 监督者状态条：独立巡检，不进步骤计数/进度/计时/超时告警 */
-  .sup-bar { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 8px 0 0; padding: 0; border: 0; background: transparent; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+  .sup-bar { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 7px 0 0; padding: 0; border: 0; background: transparent; color: var(--text-2); font-size: 13px; line-height: 1.4; }
   .sup-bar .s-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
   .sup-bar b { font-weight: 700; }
   .sup-bar .sup-label { font-weight: 600; }
@@ -143,7 +230,7 @@
   .sup-bar.blocked .s-dot { background: var(--red); }
   .sup-bar.waiting .s-dot { background: var(--amber); }
 
-  .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; color: var(--text-2); font-size: 13px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; color: var(--text-2); font-size: 13px; }
   .meta b { color: var(--text); font-weight: 600; }
   .bar-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
   .bar { flex: 1; height: 5px; border-radius: 3px; background: var(--gray-soft); overflow: hidden; }
@@ -160,7 +247,7 @@
 
   .badge {
     display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 11px;
-    font-size: 13px; font-weight: 600; white-space: nowrap; flex-shrink: 0;
+    font-size: 12.5px; font-weight: 600; white-space: nowrap; flex-shrink: 0;
   }
   .badge-call { background: var(--red-soft); color: var(--red); }
   .badge-over { background: var(--amber-soft); color: var(--amber); }
@@ -173,8 +260,8 @@
 
   .toggle {
     display: flex; align-items: center; justify-content: center; width: 100%;
-    min-height: 44px; margin-top: 10px; border: none; border-radius: 14px;
-    background: var(--gray-soft); font-size: 14px; color: var(--text-2); cursor: pointer;
+    min-height: 44px; margin-top: 8px; border: none; border-radius: 14px;
+    background: var(--field-bg); font-size: 14px; color: var(--text-2); cursor: pointer;
   }
   .detail { margin-top: 8px; display: flex; flex-direction: column; gap: 0; }
   .step { padding: 12px 0; border-top: 1px solid var(--divider); }
@@ -185,7 +272,19 @@
   .step .sub { display: block; color: var(--text-2); font-size: 12.5px; margin-top: 1px; }
   .history { margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--line); color: var(--text-2); font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
 
-  .empty { margin: 24px 0; text-align: center; color: var(--text-2); font-size: 14px; }
+  /* ---------- 空态卡（10） ---------- */
+  .empty-card {
+    background: var(--card); border-radius: 22px; box-shadow: var(--shadow);
+    padding: 38px 24px 28px; display: flex; flex-direction: column; align-items: center;
+  }
+  .empty-icon { width: 64px; height: 64px; border-radius: 20px; background: var(--accent-soft); display: flex; align-items: center; justify-content: center; margin-bottom: 20px; }
+  .empty-icon svg { width: 32px; height: 32px; }
+  .empty-title { font-size: 20px; font-weight: 700; line-height: 1.3; color: var(--title); margin: 0; }
+  .empty-desc { font-size: 14px; line-height: 1.5; color: var(--text-2); margin: 10px 0 0; text-align: center; max-width: 300px; }
+  .empty-hint { width: 100%; margin-top: 18px; background: var(--bg); border-radius: 12px; padding: 12px 14px; font-size: 12.5px; line-height: 1.45; color: var(--text-2); text-align: center; }
+  .empty-card .btn-primary { width: 100%; height: 52px; margin-top: 22px; border: 0; border-radius: 14px; background: var(--accent); color: #fff; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .empty-card .btn-secondary { width: 100%; height: 48px; margin-top: 10px; border: 1.5px solid var(--accent); border-radius: 14px; background: var(--card); color: var(--accent); font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .empty-foot { margin-top: 16px; font-size: 12px; line-height: 1.45; color: var(--text-2); text-align: center; }
   .who-foot { padding: 10px 16px 22px; text-align: center; color: var(--text-2); font-size: 12px; }
 </style>
 </head>
@@ -193,19 +292,55 @@
 
 <div id="loginView" class="login-wrap">
   <form id="loginForm" class="login-card" autocomplete="on">
-    <div class="brand" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none">
+          <rect x="5" y="7" width="22" height="15" rx="3.5" stroke="#0A84FF" stroke-width="2"/>
+          <path d="M16 22v3.5" stroke="#0A84FF" stroke-width="2" stroke-linecap="round"/>
+          <path d="M11 14.5l3-3 3.5 3.5L22 12" stroke="#0A84FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="11" cy="14.5" r="1.6" fill="#0A84FF"/>
+          <circle cx="22" cy="12" r="1.6" fill="#0A84FF"/>
+        </svg>
+      </div>
+      <h1>Agent 实时进度</h1>
+      <p class="sub">登录后查看本机 Agent 的实时进度与状态</p>
     </div>
-    <h1>Agent 实时进度</h1>
-    <p class="sub">登录后查看手机端任务进度</p>
-    <button id="unifiedLoginBtn" class="primary-btn" type="button">通过统一账号登录</button>
+    <button id="unifiedLoginBtn" class="primary-btn" type="button">
+      <span class="btn-primary-title">通过统一账号登录</span>
+      <span class="btn-primary-note">将优先打开统一账号 App</span>
+    </button>
+    <p class="btn-subnote">未安装时自动使用网页授权</p>
     <div class="or-divider">或使用账号密码登录</div>
     <label class="field"><span>账号</span><input id="nameInput" name="username" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="统一账号用户名" required></label>
-    <label class="field"><span>密码</span><input id="pwInput" name="password" type="password" autocomplete="current-password" placeholder="账号密码" required></label>
+    <label class="field"><span>密码</span><input id="pwInput" name="password" type="password" autocomplete="current-password" placeholder="密码" required></label>
     <div id="loginErr" class="err" hidden></div>
-    <button id="loginBtn" class="primary-btn" type="submit">登录</button>
+    <button id="loginBtn" class="secondary-btn" type="submit">登录</button>
     <p class="foot">账号与密码由统一账号中心管理</p>
+    <div class="status"><span class="dot"></span><span>已连接服务器 · 安全连接</span></div>
   </form>
+</div>
+
+<div id="authFlow" class="flow-wrap" hidden data-state="">
+  <div class="flow-status-line" data-role="status-line"><span class="dot"></span>Agent 实时进度 <span class="sep">·</span> 统一登录</div>
+  <section class="flow-card" data-role="auth-flow-card">
+    <div id="authFlowIcon" class="flow-icon brand-soft" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <rect x="3" y="4" width="18" height="12" rx="2" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M8 20h8M12 16v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="12" cy="10" r="2" fill="currentColor"/>
+      </svg>
+    </div>
+    <span id="authFlowBadge" class="badge-pill" hidden></span>
+    <div id="authFlowTitle" class="flow-title"></div>
+    <p id="authFlowDesc" class="flow-desc" hidden></p>
+    <div id="authFlowSteps" class="flow-steps" hidden></div>
+    <div class="flow-actions">
+      <button id="authFlowRetry" class="btn btn-primary" type="button" hidden>重新尝试打开 App</button>
+      <button id="authFlowEnter" class="btn btn-primary" type="button" hidden>进入任务页</button>
+      <button id="authFlowCancel" class="btn btn-secondary" type="button">取消</button>
+    </div>
+    <p id="authFlowFoot" class="flow-foot" hidden></p>
+  </section>
 </div>
 
 <div id="appView" hidden>
@@ -236,6 +371,8 @@
   // 服务端 3 分钟无更新且无活跃 runs 心跳即标记 stalled；客户端仅作兜底，不使用 45 秒硬编码。
   var STALL_FALLBACK_MS = 3 * 60000;
   var ONE_MIN_MS = 60000;
+  var FALLBACK_REDIRECT_MS = 650;
+  var SUCCESS_ENTER_MS = 700;
   var $ = function (id) { return document.getElementById(id); };
   var token = '';
   var user = null;
@@ -245,6 +382,8 @@
   var failCount = 0;
   var pollTimer = null;
   var tickTimer = null;
+  var flowTimer = null;
+  var flowPending = null;
 
   try { token = localStorage.getItem(TOK) || ''; } catch (e) {}
   try { user = JSON.parse(localStorage.getItem(USR) || 'null'); } catch (e) { user = null; }
@@ -364,8 +503,6 @@
   }
 
   // ── 统一时间模型（口径与 index.html computeTimeModel 完全一致）──────────────
-  // 已用 = 实际活跃用时（每秒实时走）；还剩 = 正在做剩余 + 阻塞预估 + 待做预估（多代理并行按关键路径取 max）；
-  // 共 = 已用 + 还剩；完成百分比 = 已用 / 共。四段进度环按同一模型切分（已完成段 = 已用实际时长）。
   function computeTimeModel(t, work, now, serverTime) {
     var task = t || {};
     var status = task.status || 'running';
@@ -470,17 +607,26 @@
     return tasks[0] || null;
   }
 
+  function clearFlowTimer() {
+    if (flowTimer) { clearTimeout(flowTimer); flowTimer = null; }
+  }
   function showLogin(msg) {
-    $('appView').hidden = true;
-    $('loginView').hidden = false;
-    document.querySelector('.login-wrap').style.display = 'flex';
-    $('loginErr').hidden = !msg;
-    $('loginErr').textContent = msg || '';
+    clearFlowTimer();
+    flowPending = null;
+    var app = $('appView'); if (app) app.hidden = true;
+    var flow = $('authFlow'); if (flow) flow.hidden = true;
+    var login = $('loginView'); if (login) login.hidden = false;
+    var wrap = document.querySelector && document.querySelector('.login-wrap'); if (wrap && wrap.style) wrap.style.display = 'flex';
+    var err = $('loginErr');
+    if (err) { err.hidden = !msg; err.textContent = msg || ''; }
     stopPoll();
   }
   function showApp() {
-    $('loginView').hidden = true;
-    $('appView').hidden = false;
+    clearFlowTimer();
+    flowPending = null;
+    var login = $('loginView'); if (login) login.hidden = true;
+    var flow = $('authFlow'); if (flow) flow.hidden = true;
+    var app = $('appView'); if (app) app.hidden = false;
     startPoll();
   }
   function clearAuth() {
@@ -492,7 +638,7 @@
     try { localStorage.setItem(TOK, t); localStorage.setItem(USR, JSON.stringify(u)); } catch (e) {}
   }
 
-  // ── 统一账号登录（PKCE / OAuth 2.0）────────────────────────
+  // ── 统一账号登录（PKCE / OAuth 2.0，App 优先 + 网页回退）────────────────────────
   var OAUTH_PENDING_KEY = 'agent_monitor_oauth_pending';
   var OAUTH_CLIENT_ID = 'agent-monitor';
 
@@ -594,7 +740,9 @@
 
   function computeAuthBase() {
     if (typeof window.__AM_AUTH_BASE__ === 'string' && window.__AM_AUTH_BASE__) return window.__AM_AUTH_BASE__;
-    return location.origin + '/auth/';
+    var origin = (typeof location !== 'undefined' && location.origin) ? location.origin : '';
+    if (!origin && typeof location !== 'undefined' && location.href) origin = location.href;
+    return origin + '/auth/';
   }
 
   function readOauthPending() {
@@ -609,9 +757,29 @@
     try { localStorage.removeItem(OAUTH_PENDING_KEY); } catch (e) {}
   }
 
-  function parseCallbackUrl() {
-    var sp = new URLSearchParams(location.search);
-    var hp = new URLSearchParams((location.hash || '').replace(/^#/, ''));
+  function savePending(pending) {
+    try { sessionStorage.setItem(OAUTH_PENDING_KEY, JSON.stringify(pending)); } catch (e) {}
+    try { localStorage.setItem(OAUTH_PENDING_KEY, JSON.stringify(pending)); } catch (e) {}
+  }
+
+  function hasNativeBridge() {
+    return !!(window.AndroidHost && typeof window.AndroidHost.beginUnifiedAuth === 'function');
+  }
+
+  // 解析回调 URL：忽略 scheme/host，仅取 query/hash 的 code/state/error；rawUrl 缺省时读当前地址。
+  function parseCallbackUrl(rawUrl) {
+    var sp, hp;
+    if (rawUrl && typeof rawUrl === 'string') {
+      var qIdx = rawUrl.indexOf('?');
+      var fIdx = rawUrl.indexOf('#');
+      var query = qIdx >= 0 ? rawUrl.slice(qIdx + 1, fIdx > qIdx ? fIdx : undefined) : '';
+      var frag = fIdx >= 0 ? rawUrl.slice(fIdx + 1) : '';
+      sp = new URLSearchParams(query);
+      hp = new URLSearchParams(frag);
+    } else {
+      sp = new URLSearchParams(location.search);
+      hp = new URLSearchParams((location.hash || '').replace(/^#/, ''));
+    }
     return {
       code: sp.get('code') || hp.get('code'),
       state: sp.get('state') || hp.get('state'),
@@ -619,15 +787,13 @@
     };
   }
 
-  function startUnifiedLogin() {
-    var btn = $('unifiedLoginBtn');
-    var authBase = '';
-    try { authBase = computeAuthBase(); } catch (e) { authBase = ''; }
-    var redirectUri = new URL('./', location.href).href;
+  // 构造 PKCE/state/authorize 请求；bridge 存在时回调走 agentmonitor://auth/callback，普通浏览器保持 https 回跳。
+  function createUnifiedAuthRequest(authBase) {
+    authBase = authBase || computeAuthBase();
+    var redirectUri = hasNativeBridge() ? 'agentmonitor://auth/callback' : new URL('./', location.href).href;
     var verifier = base64urlBytes(oauthRandomBytes(32));
     var state = base64urlBytes(oauthRandomBytes(16));
-    if (btn) btn.disabled = true;
-    sha256Bytes(verifier).then(function (digest) {
+    return sha256Bytes(verifier).then(function (digest) {
       var challenge = base64urlBytes(digest);
       var qs = new URLSearchParams({
         client_id: OAUTH_CLIENT_ID,
@@ -639,21 +805,145 @@
         scope: 'profile',
         server: authBase
       }).toString();
-      var pending = { state: state, verifier: verifier, redirectUri: redirectUri, authBase: authBase, ts: Date.now() };
-      try { sessionStorage.setItem(OAUTH_PENDING_KEY, JSON.stringify(pending)); } catch (e) {}
-      try { localStorage.setItem(OAUTH_PENDING_KEY, JSON.stringify(pending)); } catch (e) {}
-      location.href = authBase + 'authorize?' + qs;
+      return {
+        state: state, verifier: verifier, challenge: challenge, qs: qs, redirectUri: redirectUri,
+        authBase: authBase,
+        webUrl: authBase + 'authorize?' + qs,
+        deepLink: 'authcenter://authorize?' + qs
+      };
+    });
+  }
+
+  function armFallbackRedirect() {
+    clearFlowTimer();
+    flowTimer = setTimeout(function () {
+      if (flowPending && flowPending.webUrl) location.href = flowPending.webUrl;
+    }, FALLBACK_REDIRECT_MS);
+  }
+
+  function renderFlowSteps(state, u) {
+    var steps = $('authFlowSteps');
+    if (!steps) return;
+    if (state === 'fallback') {
+      steps.innerHTML =
+        '<div class="flow-mini">' +
+        '<div class="fm-step done">尝试打开 App<span class="fm-caption">已完成</span></div>' +
+        '<span class="fm-arrow">→</span>' +
+        '<div class="fm-step active">回退网页<span class="fm-caption">当前</span></div>' +
+        '<span class="fm-arrow">→</span>' +
+        '<div class="fm-step todo">完成授权<span class="fm-caption">待完成</span></div>' +
+        '</div>';
+    } else {
+      var name = (u && (u.name || u.username)) || '当前账号';
+      var initial = String(name).charAt(0).toUpperCase() || 'A';
+      steps.innerHTML =
+        '<div class="account-row"><div class="avatar" aria-hidden="true">' + esc(initial) + '</div>' +
+        '<div class="who"><span class="name">' + esc(name) + '</span><span class="sub">已通过统一账号登录</span></div></div>' +
+        '<div class="step-list">' +
+        '<div class="step-item"><span class="badge done">✓</span><span class="who"><span class="main">授权完成</span><span class="sub">统一账号回调</span></span><span class="tag done">已完成</span></div>' +
+        '<div class="step-item"><span class="badge done">✓</span><span class="who"><span class="main">校验登录凭证</span><span class="sub">换取登录凭证</span></span><span class="tag done">已完成</span></div>' +
+        '<div class="step-item"><span class="badge doing"><i></i></span><span class="who"><span class="main">进入任务页</span><span class="sub">正在进入</span></span><span class="tag doing">进行中</span></div>' +
+        '</div>';
+    }
+  }
+
+  function showAuthFlow(state, opts) {
+    opts = opts || {};
+    var login = $('loginView'); if (login) login.hidden = true;
+    var flow = $('authFlow'); if (!flow) return;
+    flow.hidden = false;
+    flow.dataset.state = state;
+    var badge = $('authFlowBadge'), title = $('authFlowTitle'), desc = $('authFlowDesc'),
+      steps = $('authFlowSteps'), retry = $('authFlowRetry'), enter = $('authFlowEnter'),
+      cancel = $('authFlowCancel'), foot = $('authFlowFoot'), icon = $('authFlowIcon');
+
+    if (state === 'opening') {
+      if (badge) badge.hidden = true;
+      if (title) title.textContent = '正在打开统一账号 App…';
+      if (desc) { desc.hidden = false; desc.textContent = '若未安装，将自动切换到网页授权'; }
+      if (steps) { steps.hidden = true; steps.innerHTML = ''; }
+      if (retry) retry.hidden = true;
+      if (enter) enter.hidden = true;
+      if (cancel) cancel.hidden = false;
+      if (foot) foot.hidden = true;
+      if (icon) icon.className = 'flow-icon brand-grad';
+    } else if (state === 'fallback') {
+      if (badge) { badge.hidden = false; badge.className = 'badge-pill'; badge.textContent = '未检测到统一账号 App · 已自动切换'; }
+      if (title) title.textContent = '正在打开网页授权…';
+      if (desc) { desc.hidden = false; desc.textContent = '已自动使用网页授权，无需重复点击，授权后将自动返回 Agent 实时进度。'; }
+      if (steps) { steps.hidden = false; renderFlowSteps('fallback'); }
+      if (retry) retry.hidden = false;
+      if (enter) enter.hidden = true;
+      if (cancel) cancel.hidden = false;
+      if (foot) { foot.hidden = false; foot.textContent = '两路使用同一授权确认页'; }
+      if (icon) icon.className = 'flow-icon brand-soft';
+    } else if (state === 'success') {
+      if (badge) { badge.hidden = false; badge.className = 'badge-pill green'; badge.textContent = '登录成功'; }
+      if (title) title.textContent = '登录成功';
+      if (desc) { desc.hidden = false; desc.textContent = '授权已完成，正在进入任务页…'; }
+      if (steps) { steps.hidden = false; renderFlowSteps('success', opts.user); }
+      if (retry) retry.hidden = true;
+      if (enter) enter.hidden = false;
+      if (cancel) cancel.hidden = true;
+      if (foot) { foot.hidden = false; foot.textContent = '登录凭据仅保存在本机'; }
+      if (icon) icon.className = 'flow-icon check';
+    }
+  }
+
+  function startUnifiedLogin() {
+    var btn = $('unifiedLoginBtn');
+    var authBase = '';
+    try { authBase = computeAuthBase(); } catch (e) { authBase = ''; }
+    if (btn) btn.disabled = true;
+    return createUnifiedAuthRequest(authBase).then(function (req) {
+      var pending = { state: req.state, verifier: req.verifier, redirectUri: req.redirectUri, authBase: req.authBase, ts: Date.now() };
+      savePending(pending);
+      flowPending = { webUrl: req.webUrl, pending: pending };
+      if (hasNativeBridge()) {
+        var ok = false;
+        try { ok = !!window.AndroidHost.beginUnifiedAuth(req.webUrl, req.deepLink); } catch (e) { ok = false; }
+        if (ok) {
+          showAuthFlow('opening');
+        } else {
+          showAuthFlow('fallback');
+          armFallbackRedirect();
+        }
+      } else {
+        location.href = req.webUrl;
+      }
     }).catch(function () {
       if (btn) btn.disabled = false;
       showLogin('统一登录发起失败，请重试');
     });
   }
 
-  function handleUnifiedCallback() {
-    var q = parseCallbackUrl();
+  function cancelFlow() {
+    clearFlowTimer();
+    flowPending = null;
+    clearOauthPending();
+    var btn = $('unifiedLoginBtn');
+    if (btn) btn.disabled = false;
+    showLogin();
+  }
+
+  function retryFlow() {
+    clearFlowTimer();
+    flowPending = null;
+    return startUnifiedLogin();
+  }
+
+  function enterApp() {
+    clearFlowTimer();
+    flowPending = null;
+    showApp();
+  }
+
+  function handleUnifiedCallback(rawUrl) {
+    var q = parseCallbackUrl(rawUrl);
     var pending = readOauthPending();
     if (q.error) {
       clearOauthPending();
+      flowPending = null;
       showLogin('已取消授权');
       return Promise.resolve();
     }
@@ -664,6 +954,7 @@
     }
     if (q.state !== pending.state) {
       clearOauthPending();
+      flowPending = null;
       showLogin('登录状态校验失败，请重试');
       return Promise.resolve();
     }
@@ -685,20 +976,31 @@
       if (res.status === 200 && res.j && res.j.ok) {
         saveAuth(res.j.token, res.j.user);
         clearOauthPending();
-        history.replaceState(null, '', location.pathname + (location.hash || ''));
-        showApp();
+        flowPending = null;
+        try { history.replaceState(null, '', location.pathname + (location.hash || '')); } catch (e) {}
+        showAuthFlow('success', { user: res.j.user });
+        clearFlowTimer();
+        flowTimer = setTimeout(function () { showApp(); }, SUCCESS_ENTER_MS);
       } else {
         clearOauthPending();
+        flowPending = null;
         showLogin((res.j && res.j.error) || '统一账号登录失败，请重试');
       }
     }).catch(function () {
       clearOauthPending();
+      flowPending = null;
       showLogin('网络异常，统一账号登录失败，请重试');
     });
   }
 
+  // Android 注入的全局回调入口；页面加载 query/hash 回跳走同一处理函数。
+  window.__agentMonitorOnNativeAuthCallback = function (url) {
+    try { handleUnifiedCallback(url); } catch (e) { /* 回调失败不抛到原生层 */ }
+  };
+
   function setSync(kind, text) {
     var dot = $('syncDot');
+    if (!dot) return;
     dot.className = 'dot' + (kind ? ' ' + kind : '');
     $('syncText').textContent = text;
   }
@@ -720,6 +1022,7 @@
   // ── 概览卡渲染（当前主任务 + 统一时间模型）──────────────
   function renderOverview(t, now, serverTime) {
     var box = $('overview');
+    if (!box) return;
     box.dataset.role = 'overview-card';
     if (!t) {
       box.innerHTML = '<div class="ov-empty">暂无任务</div><div class="ov-empty-sub">等待任务数据同步</div>';
@@ -869,39 +1172,66 @@
     return html;
   }
 
+  function renderEmptyState(hasState) {
+    var title = hasState ? '还没有任务' : '本机还没有向云端同步数据';
+    var desc = hasState ? '在电脑端启动任务后，进度会自动显示在这里。' : '等待本机任务数据同步到云端。';
+    return '<section class="empty-card" data-role="empty-card">' +
+      '<div class="empty-icon" aria-hidden="true">' +
+      '<svg viewBox="0 0 32 32" fill="none">' +
+      '<path d="M6 13.5 16 6l10 7.5" stroke="#0A84FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M8 15v8.5h16V15" stroke="#0A84FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M13 20.5h6" stroke="#0A84FF" stroke-width="2" stroke-linecap="round"/>' +
+      '</svg></div>' +
+      '<h2 class="empty-title">' + esc(title) + '</h2>' +
+      '<p class="empty-desc">' + esc(desc) + '</p>' +
+      '<div class="empty-hint">保持与服务器连接，新任务出现后会自动更新</div>' +
+      '<button class="btn-primary" data-role="refresh-btn" id="btn-refresh" type="button">刷新任务</button>' +
+      '<button class="btn-secondary" data-role="config-btn" id="btn-server-switch" type="button">管理服务器</button>' +
+      '<p class="empty-foot">有新任务时会自动显示，无需手动刷新</p>' +
+      '</section>';
+  }
+
   function renderAll(j) {
     var now = j.serverTime || Date.now();
     var s = j.state;
     var tasks = s && Array.isArray(s.tasks) ? s.tasks : [];
     var active = s && typeof s.activeCount === 'number' ? s.activeCount : tasks.filter(function (t) { return ACTIVE[t.status]; }).length;
     var stalledCount = tasks.filter(function (t) { return isStalledTask(t, now); }).length;
-    $('headerStats').textContent = tasks.length + ' 个任务 · ' + active + ' 进行中 · ' + stalledCount + ' 已中断';
+    var stats = $('headerStats');
+    if (stats) stats.textContent = tasks.length + ' 个任务 · ' + active + ' 进行中 · ' + stalledCount + ' 已中断';
     var primary = pickPrimaryTask(tasks, now);
     renderOverview(primary, now, j.serverTime);
+    var list = $('list');
+    if (!list) return;
     if (!tasks.length) {
-      $('list').innerHTML = '<div class="empty">' + (s ? '还没有任务' : '本机还没有向云端同步数据') + '</div>';
+      list.innerHTML = renderEmptyState(!!s);
     } else {
-      $('list').innerHTML = tasks.map(function (t) { return renderCard(t, now); }).join('');
+      list.innerHTML = tasks.map(function (t) { return renderCard(t, now); }).join('');
     }
     var u = j.user || user || {};
-    $('who').textContent = (u.name ? '当前账号：' + u.name + ' · ' : '') + (j.syncedAt ? '数据同步于 ' + rel(j.syncedAt, now) : '');
+    var who = $('who');
+    if (who) who.textContent = (u.name ? '当前账号：' + u.name + ' · ' : '') + (j.syncedAt ? '数据同步于 ' + rel(j.syncedAt, now) : '');
   }
 
   function renderSummaryOnly(j) {
     // 卡片内容未变时只刷新相对时间文字与概览卡实时推进
     var now = j.serverTime || Date.now();
-    document.querySelectorAll('.card').forEach(function (el) {
-      var id = el.getAttribute('data-id');
-      var t = data && data.state && data.state.tasks ? data.state.tasks.filter(function (x) { return x.id === id; })[0] : null;
-      var upd = el.querySelector('.upd');
-      if (t && upd && t.updatedAt) upd.textContent = rel(t.updatedAt, now) + '更新';
-    });
+    var list = $('list');
+    if (list && typeof list.querySelectorAll === 'function') {
+      list.querySelectorAll('.card').forEach(function (el) {
+        var id = el.getAttribute('data-id');
+        var t = data && data.state && data.state.tasks ? data.state.tasks.filter(function (x) { return x.id === id; })[0] : null;
+        var upd = el.querySelector('.upd');
+        if (t && upd && t.updatedAt) upd.textContent = rel(t.updatedAt, now) + '更新';
+      });
+    }
     if (data) {
       var tasks = data.state && Array.isArray(data.state.tasks) ? data.state.tasks : [];
       renderOverview(pickPrimaryTask(tasks, now), now, data.serverTime);
     }
     var u = j.user || user || {};
-    $('who').textContent = (u.name ? '当前账号：' + u.name + ' · ' : '') + (j.syncedAt ? '数据同步于 ' + rel(j.syncedAt, now) : '');
+    var who = $('who');
+    if (who) who.textContent = (u.name ? '当前账号：' + u.name + ' · ' : '') + (j.syncedAt ? '数据同步于 ' + rel(j.syncedAt, now) : '');
   }
 
   function tick() {
@@ -932,10 +1262,11 @@
         data = j;
         if (j.user) { user = j.user; try { localStorage.setItem(USR, JSON.stringify(user)); } catch (e) {} }
         if (user && user.mustChangePassword) {
-          $('netBanner').textContent = '当前账号需要先修改初始密码（请到统一账号中心修改）';
-          $('netBanner').hidden = false;
+          var banner = $('netBanner');
+          if (banner) { banner.textContent = '当前账号需要先修改初始密码（请到统一账号中心修改）'; banner.hidden = false; }
         } else {
-          $('netBanner').hidden = true;
+          var banner2 = $('netBanner');
+          if (banner2) banner2.hidden = true;
         }
         var sig = JSON.stringify({ tasks: j.state ? j.state.tasks : null });
         if (sig !== lastSig) {
@@ -947,8 +1278,17 @@
       .catch(function (e) {
         failCount++;
         setSync('off', '连接断开，正在重连…');
-        if (!(user && user.mustChangePassword)) $('netBanner').hidden = false;
+        if (!(user && user.mustChangePassword)) { var b = $('netBanner'); if (b) b.hidden = false; }
       });
+  }
+
+  function openServerConfig() {
+    var h = window.AndroidHost || null;
+    if (h && typeof h.reconfigure === 'function') {
+      try { h.reconfigure(); } catch (e) {}
+      return;
+    }
+    showLogin('当前环境请在服务器配置中管理服务器');
   }
 
   function stopPoll() {
@@ -965,9 +1305,11 @@
     tickTimer = setInterval(tick, 1000);
   }
 
-  $('unifiedLoginBtn').addEventListener('click', startUnifiedLogin);
+  var unifiedBtn = $('unifiedLoginBtn');
+  if (unifiedBtn) unifiedBtn.addEventListener('click', startUnifiedLogin);
 
-  $('loginForm').addEventListener('submit', function (ev) {
+  var loginForm = $('loginForm');
+  if (loginForm) loginForm.addEventListener('submit', function (ev) {
     ev.preventDefault();
     var name = $('nameInput').value.trim();
     var pw = $('pwInput').value;
@@ -975,7 +1317,8 @@
     var btn = $('loginBtn');
     btn.disabled = true;
     btn.textContent = '登录中…';
-    $('loginErr').hidden = true;
+    var err = $('loginErr');
+    if (err) err.hidden = true;
     fetch('api/v1/auth/login', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: name, password: pw, deviceName: '手机网页' }),
@@ -987,13 +1330,13 @@
           $('pwInput').value = '';
           showApp();
         } else {
-          $('loginErr').hidden = false;
-          $('loginErr').textContent = (res.j && res.j.error) || '登录失败，请稍后再试';
+          var e2 = $('loginErr');
+          if (e2) { e2.hidden = false; e2.textContent = (res.j && res.j.error) || '登录失败，请稍后再试'; }
         }
       })
       .catch(function () {
-        $('loginErr').hidden = false;
-        $('loginErr').textContent = '网络异常，请检查网络后重试';
+        var e3 = $('loginErr');
+        if (e3) { e3.hidden = false; e3.textContent = '网络异常，请检查网络后重试'; }
       })
       .then(function () {
         btn.disabled = false;
@@ -1001,7 +1344,8 @@
       });
   });
 
-  $('logoutBtn').addEventListener('click', function () {
+  var logoutBtn = $('logoutBtn');
+  if (logoutBtn) logoutBtn.addEventListener('click', function () {
     var t = token;
     clearAuth();
     showLogin();
@@ -1010,13 +1354,27 @@
     }
   });
 
-  $('list').addEventListener('click', function (ev) {
+  var list = $('list');
+  if (list) list.addEventListener('click', function (ev) {
+    var t = ev.target && ev.target.closest ? ev.target.closest('[data-role="refresh-btn"], [data-role="config-btn"]') : null;
+    if (t) {
+      if (t.getAttribute('data-role') === 'refresh-btn') refresh();
+      else openServerConfig();
+      return;
+    }
     var btn = ev.target.closest('[data-toggle]');
     if (!btn) return;
     var id = btn.getAttribute('data-toggle');
     if (expanded[id]) delete expanded[id]; else expanded[id] = 1;
     if (data) renderAll(data);
   });
+
+  var retryBtn = $('authFlowRetry');
+  if (retryBtn) retryBtn.addEventListener('click', retryFlow);
+  var enterBtn = $('authFlowEnter');
+  if (enterBtn) enterBtn.addEventListener('click', enterApp);
+  var cancelBtn = $('authFlowCancel');
+  if (cancelBtn) cancelBtn.addEventListener('click', cancelFlow);
 
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && token) refresh();
@@ -1042,7 +1400,18 @@
     fmtLeftMin: fmtLeftMin,
     fmtDuration: fmtDuration,
     ringBgSegs: ringBgSegs,
-    pickPrimaryTask: pickPrimaryTask
+    pickPrimaryTask: pickPrimaryTask,
+    handleUnifiedCallback: handleUnifiedCallback,
+    parseCallbackUrl: parseCallbackUrl,
+    createUnifiedAuthRequest: createUnifiedAuthRequest,
+    hasNativeBridge: hasNativeBridge,
+    startUnifiedLogin: startUnifiedLogin,
+    showAuthFlow: showAuthFlow,
+    cancelFlow: cancelFlow,
+    retryFlow: retryFlow,
+    enterApp: enterApp,
+    readOauthPending: readOauthPending,
+    openServerConfig: openServerConfig
   };
 
   var cb = parseCallbackUrl();
