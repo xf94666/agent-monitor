@@ -132,7 +132,15 @@ async function shootFull(cdp, name) {
 }
 
 async function reachability(cdp, label) {
-  const m = JSON.parse(await evalJs(cdp, 'JSON.stringify({sh: document.documentElement.scrollHeight, ch: window.innerHeight, lastBottom: Math.round(document.getElementById("list").getBoundingClientRect().bottom)})'));
+  // 新布局使用 #appView 固定视口高度、#progressView 内部滚动；按实际滚动容器测量可达性与卡片底部。
+  const m = JSON.parse(await evalJs(cdp, `JSON.stringify((() => {
+    const sc = document.getElementById("progressView") || document.scrollingElement || document.documentElement;
+    const list = document.getElementById("list");
+    const scRect = sc.getBoundingClientRect();
+    const listRect = list.getBoundingClientRect();
+    const lastBottom = Math.round(listRect.bottom - scRect.top + sc.scrollTop);
+    return { sh: sc.scrollHeight, ch: sc.clientHeight, lastBottom, scrollTop: sc.scrollTop };
+  })())`));
   check(`${label} 页面可滚动到底部`, m.sh >= m.ch - 1, JSON.stringify(m));
   check(`${label} 最后一张任务卡底部在文档内`, m.lastBottom > 0 && m.lastBottom <= m.sh + 2, JSON.stringify(m));
   return m;
