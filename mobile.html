@@ -2585,7 +2585,7 @@
       if (updateChecking) {
         updateCheckTimer = setTimeout(function () {
           finishUpdateCheck({ status: 'error', message: '检查超时，请稍后重试' });
-        }, 5000);
+        }, 20000);
       }
     } else {
       // 无 bridge：网页版立即给出提示，不进入无限 checking、不静默
