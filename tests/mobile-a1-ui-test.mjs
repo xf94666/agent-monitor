@@ -36,7 +36,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = Date.now();
 const tasksFull = [
   {
-    id: 'ui-running', title: '统一手机与电脑显示标准并改造服务器配置', project: 'agent-monitor',
+    id: 'ui-running', title: '统一手机与电脑显示标准并改造服务器配置', sourceApp: '豆包工作', project: 'agent-monitor',
     status: 'running', activeMs: 16 * 60000, remainingMin: 9, updatedAt: now - 24000,
     summary: '推进手机端一致性、安卓配置与证书固定验证',
     steps: [
@@ -253,6 +253,12 @@ async function main() {
       const ovAgents = document.querySelector('.ov-agents');
       const tdAgents = document.querySelector('.td-agents');
       const ovUpd = document.querySelector('.ov-upd');
+      const activeCard = document.querySelector('.overview-card.is-active') || ovCard;
+      const ovWorkspace = activeCard ? activeCard.querySelector('[data-role="ov-workspace"]') : null;
+      const ovStatus = activeCard ? activeCard.querySelector('[data-role="ov-status"]') : null;
+      const ovWsRect = ovWorkspace ? ovWorkspace.getBoundingClientRect() : null;
+      const ovStatusRect = ovStatus ? ovStatus.getBoundingClientRect() : null;
+      const tdMeta = document.querySelector('.td-meta');
       const gap = ovCard && firstGroup ? Math.round(firstGroup.getBoundingClientRect().top - ovCard.getBoundingClientRect().bottom) : -1;
       return {
         title: document.querySelector('.header h1')?.textContent || '',
@@ -260,6 +266,14 @@ async function main() {
         ovAgents: ovAgents ? getComputedStyle(ovAgents).display : '',
         tdAgents: tdAgents ? getComputedStyle(tdAgents).display : '',
         ovUpd: ovUpd ? { display: getComputedStyle(ovUpd).display, text: ovUpd.textContent } : null,
+        ovWorkspace: ovWorkspace && ovWsRect ? {
+          display: getComputedStyle(ovWorkspace).display,
+          text: ovWorkspace.textContent,
+          width: Math.round(ovWsRect.width),
+          right: Math.round(ovWsRect.right),
+          pillLeft: ovStatusRect ? Math.round(ovStatusRect.left) : -1
+        } : null,
+        tdMeta: tdMeta ? tdMeta.textContent : '',
         gap,
         border: firstGroup ? getComputedStyle(firstGroup).borderTopLeftRadius : '',
         bg: firstGroup ? getComputedStyle(firstGroup).backgroundColor : ''
@@ -269,6 +283,12 @@ async function main() {
     check('08 手机端保留旧版分开卡片布局', phoneLayout.gap >= 8 && phoneLayout.border === '16px' && phoneLayout.bg === 'rgb(255, 255, 255)', JSON.stringify(phoneLayout));
     check('08 保留标题与连接文案更新', phoneLayout.title === '任务进度' && phoneLayout.sync.includes('最近在线'), JSON.stringify({ title: phoneLayout.title, sync: phoneLayout.sync }));
     check('08 保留最后活动/台账更新文案', !!phoneLayout.ovUpd && phoneLayout.ovUpd.display !== 'none' && phoneLayout.ovUpd.text.includes('最后活动') && phoneLayout.ovUpd.text.includes('台账更新'), JSON.stringify(phoneLayout.ovUpd));
+    check('08 概览卡显示来源应用 + 工作区且不被状态胶囊挤掉',
+      !!phoneLayout.ovWorkspace && phoneLayout.ovWorkspace.display !== 'none' && phoneLayout.ovWorkspace.text.includes('豆包工作') && phoneLayout.ovWorkspace.text.includes('agent-monitor') && phoneLayout.ovWorkspace.width >= 60 && phoneLayout.ovWorkspace.right <= phoneLayout.ovWorkspace.pillLeft + 1,
+      JSON.stringify(phoneLayout.ovWorkspace));
+    check('08 详情元信息在项目前显示来源应用',
+      phoneLayout.tdMeta.includes('豆包工作') && phoneLayout.tdMeta.includes('agent-monitor') && phoneLayout.tdMeta.indexOf('豆包工作') < phoneLayout.tdMeta.indexOf('agent-monitor'),
+      phoneLayout.tdMeta);
     await shoot(cdp, '08-tasks-overview.png');
     await reachability(cdp, '08');
     await shootFull(cdp, '08-tasks-overview-full.png');

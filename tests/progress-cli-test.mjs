@@ -18,8 +18,14 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-monitor-progress-cli-')
 const env = { ...process.env, QB_AGENT_MONITOR_DIR: tmp };
 delete env.AGENT_MONITOR_TASK_ID;
 delete env.AGENT_MONITOR_CONVERSATION;
+delete env.AGENT_MONITOR_SOURCE_APP;
+delete env.DOUBAO_OFFICE_APP_ID;
+delete env.DOUBAO_OFFICE_AGENT_NAME;
 function run(args) {
   return spawnSync(process.execPath, [CLI, ...args], { env, encoding: 'utf8' });
+}
+function runWithEnv(extra, args) {
+  return spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
 }
 function taskPath(id) { return path.join(tmp, 'tasks', `${id}.json`); }
 function readTask(id) { return JSON.parse(fs.readFileSync(taskPath(id), 'utf8')); }
@@ -30,14 +36,14 @@ function extractId(out) {
 
 try {
   // 1) start 自动创建任务/步骤/当前任务指针
-  let r = run(['start', '统一入口测试', '--project', 'agent-monitor', '--step', '分析', '--step', '实现', '--step', '验收']);
+  let r = run(['start', '统一入口测试', '--project', 'agent-monitor', '--app', '测试应用', '--step', '分析', '--step', '实现', '--step', '验收']);
   check(r.status === 0, 'start 成功');
   const id = extractId(r.stdout);
   check(!!id && /^\d{8}-\d{4}-/.test(id), `自动生成 taskId：${id}`);
   check(fs.existsSync(taskPath(id)), '自动创建任务 JSON');
   check(fs.existsSync(path.join(tmp, '.current-task.json')), '自动写入当前任务指针');
   let t = readTask(id);
-  check(t.title === '统一入口测试' && t.project === 'agent-monitor' && t.status === 'running', '顶层字段正确');
+  check(t.title === '统一入口测试' && t.project === 'agent-monitor' && t.sourceApp === '测试应用' && t.status === 'running', '顶层字段正确（含 sourceApp）');
   check(t.steps.length === 3 && t.steps[0].id === 's1' && t.steps[0].status === 'doing' && t.steps[1].status === 'pending' && t.steps[2].status === 'pending', '步骤自动编号，第一步默认 doing');
   const raw0 = fs.readFileSync(taskPath(id), 'utf8');
   check(!/(startedAt|doneAt|estimateMin|createdAt|"time"\s*:)/.test(raw0), '不写时间字段与 estimateMin');
@@ -114,6 +120,14 @@ try {
   check(r.status === 1 && /已存在/.test(r.stderr), '重复 taskId 拒绝覆盖');
   r = run(['start', '非法 ID', '--id', 'bad/name', '--step', '步骤']);
   check(r.status === 1 && /taskId 非法/.test(r.stderr), '非法 taskId 拒绝创建');
+
+  // 9) 来源应用：豆包工作环境自动识别，显式 --app 优先
+  r = runWithEnv({ DOUBAO_OFFICE_APP_ID: '582478' }, ['start', '自动来源应用', '--id', 'auto-app-task', '--step', '步骤']);
+  check(r.status === 0 && readTask('auto-app-task').sourceApp === '豆包工作', '豆包工作环境自动写入 sourceApp');
+  r = runWithEnv({ DOUBAO_OFFICE_APP_ID: '582478', AGENT_MONITOR_SOURCE_APP: '环境应用' }, ['start', '显式来源应用', '--id', 'explicit-app-task', '--app', '显式应用', '--step', '步骤']);
+  check(r.status === 0 && readTask('explicit-app-task').sourceApp === '显式应用', '--app 优先于环境来源应用');
+  r = runWithEnv({ AGENT_MONITOR_SOURCE_APP: '环境应用' }, ['start', '环境来源应用', '--id', 'env-app-task', '--step', '步骤']);
+  check(r.status === 0 && readTask('env-app-task').sourceApp === '环境应用', 'AGENT_MONITOR_SOURCE_APP 兜底生效');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

@@ -206,7 +206,12 @@
     padding: 14px; box-shadow: var(--shadow); min-height: 100%;
   }
   .ov-header { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
-  .ov-eyebrow { font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
+  .ov-eyebrow { flex: none; font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
+  .ov-workspace { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 4px; overflow: hidden; white-space: nowrap; font-size: 11.5px; color: var(--text-2); }
+  .ov-workspace .src-app { flex: none; }
+  .ov-workspace .ws-sep { flex: none; color: var(--faint); }
+  .ov-workspace .ws-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .src-app { font-size: 10.5px; color: var(--faint); }
   .ov-header .pill { margin-left: auto; height: 22px; font-size: 12px; }
   .ov-title { margin: 2px 0 8px; font-size: 16.5px; line-height: 1.35; font-weight: 700; color: var(--title); overflow-wrap: anywhere; }
   .overview-row1 { display: flex; align-items: center; gap: 10px; }
@@ -1648,6 +1653,15 @@
     html += '</div>';
     return html;
   }
+  function sourceWorkspaceHtml(t) {
+    var app = String(t.sourceApp || '').trim();
+    var ws = String(t.project || t.conversation || '').trim();
+    var html = '';
+    if (app) html += '<span class="src-app">' + esc(app) + '</span>';
+    if (app && ws) html += '<span class="ws-sep">·</span>';
+    if (ws) html += '<span class="ws-name">' + esc(ws) + '</span>';
+    return html;
+  }
   function overviewSlideHtml(x, now, serverTime, active) {
     var stalled = isStalledTask(x, now);
     var noProg = isNoProgressTask(x);
@@ -1661,6 +1675,8 @@
     var html = '';
     html += '<article class="ov-slide overview-card' + (active ? ' is-active' : '') + '" data-role="task-card" data-id="' + esc(x.id) + '" data-ov-task="' + esc(x.id) + '" data-kind="overview-slide" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(x.title || '（无标题）') + '">';
     html += '<div class="ov-header"><span class="ov-eyebrow">' + (active ? '当前任务' : '最近任务') + '</span>';
+    var sw = sourceWorkspaceHtml(x);
+    if (sw) html += '<span class="ov-workspace" data-role="ov-workspace">' + sw + '</span>';
     html += '<span class="pill ' + (stalled ? 'pill-stalled' : noProg ? 'pill-wait' : st[1]) + '" data-role="ov-status">' + esc(stalled ? '已中断' : noProg ? '长时间无进展' : st[0]) + '</span></div>';
     html += '<h2 class="ov-title" data-role="ov-title">' + esc(x.title || '（无标题）') + '</h2>';
     html += '<div class="overview-row1"><div class="ov-kpis">';
@@ -1754,7 +1770,7 @@
     var open = !!expanded[t.id];
     var html = '<article class="card" data-id="' + esc(t.id) + '" data-role="task-card">';
     html += '<div class="card-top"><span class="pill ' + (stalled ? 'pill-stalled' : noProg ? 'pill-wait' : st[1]) + '">' + esc(stalled ? '已中断' : noProg ? '长时间无进展' : st[0]) + '</span>';
-    html += '<span class="proj">' + esc(t.project || t.conversation || '') + '</span>';
+    html += '<span class="proj">' + sourceWorkspaceHtml(t) + '</span>';
     var actMs = t.lastActivityAt || t.updatedAt;
     var ledMs = t.fileMtime || t.updatedAt;
     var updParts = [];
@@ -2067,6 +2083,8 @@
     var dLedMs = t.fileMtime || t.updatedAt;
     if (dActMs) metaParts.push('最后活动 ' + rel(dActMs, now));
     if (dLedMs) metaParts.push('台账更新 ' + rel(dLedMs, now));
+    var metaHtml = metaParts.map(esc).join(' · ');
+    if (t.sourceApp) metaHtml = (metaHtml ? '<span class="src-app">' + esc(t.sourceApp) + '</span> · ' : '<span class="src-app">' + esc(t.sourceApp) + '</span>') + metaHtml;
     var history = (Array.isArray(t.history) ? t.history : []).filter(function (h) { return h && (h.text || h.time); });
     var timeline = history.slice(-8).reverse().map(function (h) {
       return '<li><time>' + esc(h.time || '') + '</time><span>' + esc(h.text || '') + '</span></li>';
@@ -2075,7 +2093,7 @@
     if (!timeline) timeline = '<li class="empty-li">暂无业务动态</li>';
     var html = '<article class="detail-card card" data-role="task-detail-card" data-id="' + esc(t.id) + '">';
     html += '<div class="td-head"><div class="td-title-wrap"><h2 class="td-title" data-role="td-title">' + esc(t.title || '（无标题）') + '</h2>';
-    html += '<div class="td-meta">' + esc(metaParts.join(' · ') || '未填写项目/对话') + '</div></div>';
+    html += '<div class="td-meta">' + (metaHtml || '未填写项目/对话') + '</div></div>';
     html += '<span class="pill ' + (stalled ? 'pill-stalled' : noProg ? 'pill-wait' : st[1]) + '" data-role="td-status">' + esc(stalled ? '已中断' : noProg ? '长时间无进展' : st[0]) + '</span></div>';
     html += '<div class="td-hero"><div class="td-kpis">';
     html += '<div class="td-kpi"><span class="td-kpi-label">' + (isDone ? '用时' : '已用') + '</span><b class="td-kpi-val" data-role="td-used">' + esc(used) + '</b></div>';

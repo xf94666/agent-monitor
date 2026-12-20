@@ -175,8 +175,14 @@ function cmdStart(args) {
     tags: [],
   }));
   if (args.note) steps[0].note = String(args.note);
+  const sourceApp = String(
+    args.app
+    || process.env.AGENT_MONITOR_SOURCE_APP
+    || (process.env.DOUBAO_OFFICE_APP_ID || process.env.DOUBAO_OFFICE_AGENT_NAME ? '豆包工作' : '')
+  ).trim().slice(0, 40);
   const task = {
     title,
+    ...(sourceApp ? { sourceApp } : {}),
     project: String(args.project || ''),
     conversation: String(args.conversation || ''),
     status: 'running',
@@ -537,7 +543,7 @@ function cmdGuard(args) {
 
 function usage() {
   console.log(`用法（在 agent-monitor 仓库；其他目录用完整路径）：
-  node scripts/progress.mjs start "任务标题" --step "步骤1" [--step "步骤2" ...] [--agent <默认代理>] [--project <项目>] [--conversation <会话>] [--replace] [--id <taskId>]
+  node scripts/progress.mjs start "任务标题" --step "步骤1" [--step "步骤2" ...] [--agent <默认代理>] [--app <来源应用>] [--project <项目>] [--conversation <会话>] [--replace] [--id <taskId>]
   node scripts/progress.mjs step <步骤id> doing|done|blocked|pending [--note "说明"] [--result "结果"] [--agent <代理名>] [--task <taskId>]
   node scripts/progress.mjs add-step <步骤id> "<标题>" [--parent <父步骤id>] [--agent <代理名>] [--status pending|doing|blocked] [--note <说明>] [--task <taskId>]
   node scripts/progress.mjs heartbeat --run <runId> [--step <stepId>] [--agent <代理名>] [--phase <阶段>] [--progress <说明>] [--status running|done|blocked] [--role <role>] [--error <文本>] [--error-count <n>] [--task <taskId>]

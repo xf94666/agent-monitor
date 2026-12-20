@@ -851,6 +851,7 @@ function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: 
   const task = {
     id,
     title: String(obj.title || '未命名任务'),
+    sourceApp: String(obj.sourceApp || ''),
     project: String(obj.project || ''),
     conversation: String(obj.conversation || ''),
     agent: String(obj.agent || ''),

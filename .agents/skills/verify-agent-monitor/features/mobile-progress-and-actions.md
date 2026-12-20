@@ -38,3 +38,4 @@ Preconditions:
 - Clicking a button after deleting `window.AndroidHost` must not call `showLogin()` or clear the token; only a toast/status message should change.
 - The task switcher and group state are local DOM state; reload the document with `navigateFresh()` when testing persistence of localStorage/bridge initialization.
 - 手机宽度（≤599px）保持旧版精简布局：隐藏 `.ov-agents` 和 `.td-agents`，只保留概览卡、时间文案与分开的状态分组卡；平板/桌面（≥600px）继续展示代理标签与“参与代理”区块。
+- 概览卡头部用 `.ov-workspace` 显示“来源应用 · 工作区”（例如 `豆包工作 · QuizBook`），来源应用 `.src-app` 字号更小、颜色更浅；详情元信息也在项目名前显示 `.src-app`。`sourceApp` 由 `progress start --app` 写入（缺省时自动识别豆包工作环境），老任务没有该字段时只显示工作区，不能把工作区名挤掉。
