@@ -151,8 +151,8 @@ async function main() {
   await new Promise((resolve) => server.listen(PORT, '127.0.0.1', resolve));
   console.log(`stub 服务已启动: http://127.0.0.1:${PORT}/`);
 
-  const profileDir = path.join(EVID, 'profile-cdp');
-  fs.rmSync(profileDir, { recursive: true, force: true });
+  // 每次运行使用独立临时 profile，避免 Windows 上 Chrome 子进程短暂占用旧目录导致清理 EBUSY。
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'am-a1-chrome-'));
   const chrome = spawn(CHROME, [
     '--headless=new',
     `--remote-debugging-port=${CDP_PORT}`,
@@ -308,11 +308,19 @@ async function main() {
     check('文案中无真实 IP/域名', !/\b\d{1,3}(\.\d{1,3}){3}\b/.test(bodyText) && !/(https?:\/\/)/.test(bodyText));
   } finally {
     if (cdp) { try { await cdp('Page.navigate', { url: 'about:blank' }); } catch (e) {} }
-    chrome.kill();
+    try { chrome.kill(); } catch (e) {}
+    if (chrome.exitCode === null) {
+      await new Promise((resolve) => {
+        const t = setTimeout(resolve, 2000);
+        chrome.once('exit', () => { clearTimeout(t); resolve(); });
+      });
+    }
     chromeDone = true;
-    await wait(300);
+    await wait(200);
     server.close();
-    fs.rmSync(profileDir, { recursive: true, force: true });
+    for (let i = 0; i < 10; i++) {
+      try { fs.rmSync(profileDir, { recursive: true, force: true }); break; } catch (e) { await wait(200); }
+    }
   }
 
   console.log(`\nUI 验收汇总：PASS ${pass} / FAIL ${fail}`);
