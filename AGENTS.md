@@ -5,9 +5,11 @@
 开工前按顺序读取用户级 Skill：
 
 1. `dev-change-workflow`（通用开发/修改规范）
-2. `feature-delivery`（新需求、新功能或改造）或 `troubleshoot`（bug、报错、异常、页面错乱、文档冲突）
-3. `fast-parallel`（需要并行切片时）
-4. `agent-progress-monitor`（把进度实时写入进度窗口）
+2. `fast-parallel`（仅在用户明确要求并行、多 agent 或极速模式时）
+3. `agent-progress-monitor`（把进度实时写入进度窗口）
+
+- 用户报 bug、报错、异常、页面错乱或文档冲突时，先只读取证定位根因，再最小修复并验收；不要未定位就改。
+- 新需求/改造先明确目标、验收标准与文件边界；小任务由主代理直接完成，不强行拆子代理。
 
 硬性要求：
 
@@ -18,4 +20,7 @@
 - 首次使用或换机器后执行 `node scripts/install-git-hooks.mjs` 启用 `.githooks`；`pre-commit` 自动扫描暂存区敏感信息并校验其他 worktree 已合并进当前分支，`pre-push` 再扫描、跑扫描器自检并做同样的收口校验，禁止用 `--no-verify` 绕过。该检查不要求当前分支是 `main`，不影响功能分支和 PR 流程。两个 hook 还会运行 `node scripts/progress.mjs guard --hook --quiet-ok`，当前进度任务未收尾时阻止提交/推送并提示更新进度。
 - 自动写进度用 `scripts/progress-update.mjs`（Harness hook / 包装脚本调用）；时间由 monitor 观察，不写时间字段与 `estimateMin`。AI 日常用 `scripts/progress.mjs`（`start` / `step` / `finish` / `current` / `guard`）。详见 `docs/hooks-and-progress.md`。
 - 收尾前必须运行 `node scripts/progress.mjs guard`：退出码 0 才可直接结束回复；退出码 2 会输出 `[进度提醒]` 与下一步命令，先补更新步骤（`step <id> done` 或 `finish --status waiting|error --note "原因"`）再结束回复。`run-with-progress.mjs` 退出后会自动打印同样的提醒；当前任务提醒也可通过 `GET /api/reminders` 查看。
-- 提交前确认 `git status` 与 `git diff`，提交信息说明改了什么；保持工作区干净。
+- 提交前必须确认 `git status`、`git diff` 与 `git diff --cached`，提交信息说明本主题改了什么；保持工作区干净。
+- 提交拆分要求（本仓库规则优先于全局 Skill）：**一个独立目标一个 commit**；不同主题（例如页面布局、计时逻辑、文档、Skill 清理）必须分开提交，不把多个改动合并进一次提交，不夹带无关文件。
+- 提交前运行与本次改动相关的测试或语法检查；回退某次改动时单独提交回退，不混入新功能；暂存区只保留本次主题文件，运行态文件、构建产物、截图、日志、密钥不得入库。
+- 禁止用 `--no-verify` 绕过 `.githooks` 的敏感信息扫描、进度收尾校验或 worktree 校验。
