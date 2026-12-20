@@ -128,6 +128,9 @@ try {
   check(r.status === 0 && readTask('explicit-app-task').sourceApp === '显式应用', '--app 优先于环境来源应用');
   r = runWithEnv({ AGENT_MONITOR_SOURCE_APP: '环境应用' }, ['start', '环境来源应用', '--id', 'env-app-task', '--step', '步骤']);
   check(r.status === 0 && readTask('env-app-task').sourceApp === '环境应用', 'AGENT_MONITOR_SOURCE_APP 兜底生效');
+  r = runWithEnv({}, ['step', 's1', 'doing', '--task', 'env-app-task', '--app', '豆包工作']);
+  const backfilled = readTask('env-app-task');
+  check(r.status === 0 && backfilled.sourceApp === '豆包工作' && backfilled.history.length === 1, 'step --app 可为已有任务回填来源应用且不产生多余状态历史');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

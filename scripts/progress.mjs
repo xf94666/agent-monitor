@@ -221,12 +221,17 @@ function cmdStep(args) {
   const stepId = String(args._[1] || '').trim();
   const status = String(args._[2] || '').trim();
   if (!stepId || !STEP_STATUSES.has(status)) {
-    return fail('用法：progress step <步骤id> doing|done|blocked|pending [--note "说明"] [--result "结果"] [--agent <代理名>] [--task <taskId>]');
+    return fail('用法：progress step <步骤id> doing|done|blocked|pending [--note "说明"] [--result "结果"] [--agent <代理名>] [--app <来源应用>] [--task <taskId>]');
   }
   const { id, file, task } = loadTask(args);
   const step = task.steps.find((s) => s && s.id === stepId);
   if (!step) return fail(`步骤不存在：${id} / ${stepId}（可用步骤：${task.steps.map((s) => s.id).join(', ')}）`);
   const oldStatus = step.status;
+  if (args.app !== undefined) {
+    const app = String(args.app || '').trim().slice(0, 40);
+    if (app) task.sourceApp = app;
+    else delete task.sourceApp;
+  }
   step.status = status;
   if (args.agent !== undefined) step.agent = String(args.agent);
   if (args.note !== undefined) step.note = String(args.note);
@@ -544,7 +549,7 @@ function cmdGuard(args) {
 function usage() {
   console.log(`用法（在 agent-monitor 仓库；其他目录用完整路径）：
   node scripts/progress.mjs start "任务标题" --step "步骤1" [--step "步骤2" ...] [--agent <默认代理>] [--app <来源应用>] [--project <项目>] [--conversation <会话>] [--replace] [--id <taskId>]
-  node scripts/progress.mjs step <步骤id> doing|done|blocked|pending [--note "说明"] [--result "结果"] [--agent <代理名>] [--task <taskId>]
+  node scripts/progress.mjs step <步骤id> doing|done|blocked|pending [--note "说明"] [--result "结果"] [--agent <代理名>] [--app <来源应用>] [--task <taskId>]
   node scripts/progress.mjs add-step <步骤id> "<标题>" [--parent <父步骤id>] [--agent <代理名>] [--status pending|doing|blocked] [--note <说明>] [--task <taskId>]
   node scripts/progress.mjs heartbeat --run <runId> [--step <stepId>] [--agent <代理名>] [--phase <阶段>] [--progress <说明>] [--status running|done|blocked] [--role <role>] [--error <文本>] [--error-count <n>] [--task <taskId>]
   node scripts/progress.mjs run --step <stepId> [--task <taskId>] [--run <runId>] [--agent <代理名>] [--role <role>] [--phase <阶段>] -- <命令> [args...]
