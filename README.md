@@ -93,7 +93,7 @@ node tests/time-consistency-test.mjs  # 桌面看板时间口径自检
 node tests/mobile-a1-ui-test.mjs      # 手机端 A1 界面真实浏览器验收（含分组折叠/展开）
 node tests/mobile-buttons-e2e-test.mjs  # 手机端全部页面按钮真实点击端到端测试
 node tests/android-auth-bridge-test.mjs # Android 统一授权与回调桥接静态自检
-node tests/android-update-bridge-test.mjs # Android 自动更新/检查更新桥接与手机端反馈自检
+node tests/android-update-bridge-test.mjs # Android 真实自动更新链路/桥接/防占位审计与手机端反馈自检
 node --check monitor.mjs; node --check cloud.mjs
 ```
 

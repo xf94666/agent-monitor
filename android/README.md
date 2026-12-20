@@ -22,4 +22,5 @@ $env:ANDROID_HOME='<android-sdk>'
 - `reconfigure()` / `retry()`：打开应用内服务器配置页 / 重连上次服务器；配置页返回时保留 WebView 与登录态，地址未变不重载。网页端无 bridge 时点击“服务器配置”只显示轻提示，不跳登录页、不清登录态。
 - `beginUnifiedAuth(webUrl, deepLink)`：优先拉起统一账号 App，失败返回 `false` 由网页走授权回退。
 - `setAutoUpdate(enabled)` / `isAutoUpdateEnabled()`：持久化自动更新开关（SharedPreferences `agent_monitor_prefs` 的 `auto_update`，默认开启）；网页端同时写入 `localStorage`，初始化时以原生值为准。
-- `checkUpdate()`：检查更新并给出可见反馈（Toast + 回调 `window.__agentMonitorOnUpdateCheck({ status, available, currentVersion, latestVersion, message })`）。未配置远端更新源时按当前版本提示“当前已是最新版本 vX”；远端检查入口预留在 `fetchLatestVersion()`。网页端无 bridge 时提示“当前为网页版，请在 Android App 中检查更新”。
+- `checkUpdate()`：后台请求公开更新源 `https://api.github.com/repos/xf94666/agent-monitor/releases/latest`，解析 `tag_name` 与 `agent-monitor.apk` 附件并按版本号比较，结果经 Toast + 回调 `window.__agentMonitorOnUpdateCheck({ status, available, currentVersion, latestVersion, message })` 反馈。自动更新开启时发现新版本会用系统 `DownloadManager` 下载到应用专属下载目录，下载完成后拉起系统安装器；Android 8+ 未授权「安装未知应用」时先引导到系统授权页，返回后继续安装。启动时若开启自动更新且距上次检查超过 6 小时会自动检查；关闭自动更新时手动检查只提示发现新版本、不下载。网页端无 bridge 时提示“当前为网页版，请在 Android App 中检查更新”。
+- 权限：`INTERNET`、`ACCESS_NETWORK_STATE`、`REQUEST_INSTALL_PACKAGES`（仅用于下载完成后安装更新 APK）。
