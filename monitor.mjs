@@ -1423,6 +1423,155 @@ function buildReminders() {
   return { ok: true, serverTime: Date.now(), currentTaskId: currentTaskId || null, count: reminders.length, reminders };
 }
 
+// ── 豆包工作 Hooks 活动上报 ──────────────────────────────────────
+// 只把活动写入现有 runs/<taskId>/<runId>.json 心跳，复用“台账 mtime + runs 心跳”综合检测；
+// 不新建/修改 tasks/*.json，不读取或回显 prompt / tool_input / tool_response / last_assistant_message。
+const HOOK_EVENTS = new Set(['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop']);
+const HOOK_MAX_BODY = 32768;
+const HOOK_STRING_LIMITS = {
+  turn_id: 100, agent_id: 100, agent_type: 64, cwd: 512,
+  tool_name: 120, model: 64, permission_mode: 32, runtime_type: 16,
+};
+const HOOK_EVENT_MAP = {
+  UserPromptSubmit: { phase: '豆包工作 · 接收任务', progress: '收到新输入', status: 'running' },
+  PreToolUse: { phase: '豆包工作 · 调用工具', progress: '调用工具', status: 'running' },
+  PostToolUse: { phase: '豆包工作 · 工具完成', progress: '工具已完成', status: 'running' },
+  Stop: { phase: '豆包工作 · 本轮结束', progress: '本轮结束', status: 'done' },
+};
+
+function readHookPointer() {
+  try {
+    const p = JSON.parse(fs.readFileSync(POINTER_FILE, 'utf8'));
+    return {
+      lastTaskId: String((p && p.lastTaskId) || ''),
+      byConversation: p && p.byConversation && typeof p.byConversation === 'object' ? p.byConversation : {},
+    };
+  } catch (e) { return { lastTaskId: '', byConversation: {} }; }
+}
+
+function readRawTaskRaw(taskId) {
+  try { return JSON.parse(fs.readFileSync(path.join(TASKS_DIR, `${taskId}.json`), 'utf8')); }
+  catch (e) { return null; }
+}
+
+function hookIsTerminated(t) { return !t || t.status === 'terminated' || t.terminated === true; }
+
+function hookCleanStr(value, limit) {
+  if (typeof value !== 'string') return '';
+  const s = value.replace(/\s+/g, ' ').trim();
+  return s.length > limit ? s.slice(0, limit - 1) + '…' : s;
+}
+
+function hookBasename(p) {
+  const n = String(p || '').replace(/[\\/]+$/, '');
+  const i = Math.max(n.lastIndexOf('\\'), n.lastIndexOf('/'));
+  return n.slice(i + 1);
+}
+
+function hookSameOrSubdir(parentDir, childDir) {
+  const norm = (x) => path.resolve(x).replace(/[\\/]+$/, '').toLowerCase();
+  const p = norm(parentDir);
+  const c = norm(childDir);
+  return c === p || c.startsWith(p + path.sep);
+}
+
+function matchDoubaoWorkTask(tasks, pointer, { taskIdArg, sessionId, cwd }) {
+  const alive = tasks.filter((t) => !hookIsTerminated(t));
+  // 1. task_id 精确匹配（必须是现有任务 id）
+  if (taskIdArg) {
+    const hit = alive.find((t) => t.id === taskIdArg);
+    if (hit) return hit;
+  }
+  // 2. session_id 匹配 conversation，或 pointer.byConversation 指向的任务
+  if (sessionId) {
+    const byConv = alive.find((t) => (t.conversation || '').trim() === sessionId);
+    if (byConv) return byConv;
+    const pointed = pointer.byConversation[sessionId];
+    if (typeof pointed === 'string' && pointed) {
+      const hit = alive.find((t) => t.id === pointed);
+      if (hit) return hit;
+    }
+  }
+  // 3. cwd 匹配：basename 相等，或任务 JSON 的 cwd 为其父目录；多候选取最近活动。
+  if (cwd) {
+    const candidates = [];
+    for (const t of alive) {
+      const project = (t.project || '').trim().toLowerCase();
+      if (project && project === hookBasename(cwd).toLowerCase()) { candidates.push(t); continue; }
+      const raw = readRawTaskRaw(t.id);
+      if (raw && typeof raw.cwd === 'string' && raw.cwd.trim()) {
+        if (path.resolve(raw.cwd).toLowerCase() === path.resolve(cwd).toLowerCase() || hookSameOrSubdir(raw.cwd, cwd)) candidates.push(t);
+      }
+    }
+    if (candidates.length) {
+      candidates.sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0));
+      return candidates[0];
+    }
+  }
+  // 4. 当前任务指针兜底（必须仍处于 ACTIVE）
+  if (pointer.lastTaskId) {
+    const hit = alive.find((t) => t.id === pointer.lastTaskId);
+    if (hit && ACTIVE.has(hit.status)) return hit;
+  }
+  return null;
+}
+
+function hookRunId(sessionId) {
+  return 'doubao-work-' + crypto.createHash('sha1').update(sessionId).digest('hex').slice(0, 12);
+}
+
+function doingStepId(task) {
+  const doing = (task.steps || []).find((s) => s && s.status === 'doing');
+  return doing ? doing.id : '';
+}
+
+function writeHookRunRecord(task, runId, { phase, progress, status, stepId }) {
+  const dir = path.join(DATA_DIR, 'runs', task.id);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${runId}.json`);
+  const record = {
+    taskId: task.id,
+    runId,
+    stepId: stepId || '',
+    agent: '豆包工作',
+    role: 'doubao-work',
+    phase,
+    progress,
+    status,
+    lastError: '',
+    errorCount: 0,
+  };
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(record, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmp, file);
+  return record;
+}
+
+// 会话切换防残留：同一 session 的旧活跃 run 若挂在其他任务下，置为 done。
+// stopAll 为 true（Stop 事件）时，该 runId 在所有任务下都置 done。
+function closeStaleHookRuns(runId, keepTaskId, stopAll) {
+  const runsRoot = path.join(DATA_DIR, 'runs');
+  let taskDirs;
+  try { taskDirs = fs.readdirSync(runsRoot); } catch (e) { return; }
+  for (const taskDir of taskDirs) {
+    const taskDirPath = path.join(runsRoot, taskDir);
+    let st;
+    try { st = fs.statSync(taskDirPath); } catch (e) { continue; }
+    if (!st.isDirectory()) continue;
+    const file = path.join(taskDirPath, `${runId}.json`);
+    let prev;
+    try { prev = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { continue; }
+    if (!prev || typeof prev !== 'object') continue;
+    if (!stopAll && taskDir === keepTaskId) continue;
+    const prevStatus = String(prev.status || 'running').toLowerCase();
+    if (RUN_DONE_STATUSES.has(prevStatus)) continue;
+    const record = { ...prev, status: 'done', phase: '豆包工作 · 会话已切换', progress: '' };
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(record, null, 2) + '\n', 'utf8');
+    fs.renameSync(tmp, file);
+  }
+}
+
 function startServer(port) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
@@ -1492,6 +1641,65 @@ function startServer(port) {
         } catch (e) {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
           res.end(JSON.stringify({ ok: false, error: 'bad json' }));
+        }
+      });
+      return;
+    }
+    // 豆包工作 Hooks 活动上报：只写 runs 心跳，不改动任务台账。
+    if (url.pathname === '/api/hooks/doubao-work') {
+      if (req.method !== 'POST') {
+        res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: false, error: 'method not allowed' }));
+        return;
+      }
+      let raw = '';
+      let size = 0;
+      let tooLarge = false;
+      req.on('data', (chunk) => {
+        size += chunk.length;
+        if (size <= HOOK_MAX_BODY) raw += chunk.toString('utf8');
+        else tooLarge = true;
+      });
+      req.on('end', () => {
+        const sendJson = (code, obj) => {
+          res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify(obj));
+        };
+        try {
+          if (tooLarge) return sendJson(400, { ok: false, error: 'payload too large' });
+          let body;
+          try { body = JSON.parse(raw || '{}'); } catch (e) { return sendJson(400, { ok: false, error: 'bad json' }); }
+          if (!body || typeof body !== 'object' || Array.isArray(body)) return sendJson(400, { ok: false, error: 'bad json' });
+
+          const event = String(body.event || body.hook_event_name || '').trim();
+          if (!HOOK_EVENTS.has(event)) return sendJson(400, { ok: false, error: 'invalid event' });
+          const sessionId = String(body.session_id == null ? '' : body.session_id).trim();
+          if (!sessionId || sessionId.length > 200) return sendJson(400, { ok: false, error: 'invalid session_id' });
+
+          // 仅提取白名单字符串字段；prompt / tool_input / tool_response / last_assistant_message 等敏感字段一律不读取。
+          const fields = {};
+          for (const [key, limit] of Object.entries(HOOK_STRING_LIMITS)) {
+            fields[key] = hookCleanStr(body[key], limit);
+          }
+          const taskIdArg = typeof body.task_id === 'string' ? body.task_id.trim().slice(0, 200) : '';
+
+          const data = readTasks();
+          const pointer = readHookPointer();
+          const matched = matchDoubaoWorkTask(data.tasks, pointer, { taskIdArg, sessionId, cwd: fields.cwd });
+          if (!matched) {
+            return sendJson(200, { ok: true, source: 'doubao-work', event, matched: false });
+          }
+          const runId = hookRunId(sessionId);
+          const isStop = event === 'Stop';
+          closeStaleHookRuns(runId, matched.id, isStop);
+          const map = HOOK_EVENT_MAP[event];
+          let progress = map.progress;
+          if (event === 'PreToolUse') progress = fields.tool_name ? `调用 ${fields.tool_name}` : '调用工具';
+          if (event === 'PostToolUse') progress = fields.tool_name ? `${fields.tool_name} 已完成` : '工具已完成';
+          writeHookRunRecord(matched, runId, { phase: map.phase, progress, status: map.status, stepId: doingStepId(matched) });
+          return sendJson(200, { ok: true, source: 'doubao-work', event, matched: true, taskId: matched.id, runId, status: map.status });
+        } catch (e) {
+          return sendJson(500, { ok: false, error: 'internal error' });
         }
       });
       return;
