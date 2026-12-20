@@ -35,6 +35,7 @@ node scripts/progress.mjs guard
 | Git hooks | `git commit` / `git push` 等 Git 事件 | 无需 Harness，装好 `.githooks` 即可 |
 | Harness hooks / 进程包装 | 子代理或命令“开始 / 结束 / 失败” | 需要 Harness 支持 hook，或用包装脚本启动命令 |
 | 豆包工作 Hooks（个人插件） | 豆包工作会话的输入提交、工具调用前后、本轮结束 | 在豆包工作加载 `doubao-work-plugin/` 个人插件；本机 monitor 运行中 |
+| Trae CN Hooks（原生） | Trae CN 会话的输入提交、工具调用前后、本轮结束 | 用 `scripts/install-trae-hooks.mjs` 写入 `%USERPROFILE%\.trae-cn\hooks.json`，并在 Trae「设置 > Hooks」启用；本机 monitor 运行中 |
 
 **时间字段不需要模型写**：`monitor.mjs` 观察步骤状态变化并写入 `observations.json`。模型只需要在关键节点更新步骤状态与结果；心跳由包装器/外部进程负责，不要求模型定时刷新。
 
@@ -67,6 +68,8 @@ node "D:\Code\Project\vibe\agent-monitor\scripts\progress.mjs" guard [--task <ta
 旧脚本 `scripts/progress-update.mjs` 与 `scripts/run-with-progress.mjs` 仅保留兼容（Harness hook / 旧脚本转发壳）：`run-with-progress.mjs` 把参数原样转发给 `progress.mjs run` 并透传退出码；新流程不再直接调用它们。
 
 ### 2.1 Harness 支持 hook 时
+
+Trae CN 原生 Hooks 已可直接使用（见 2.8），不需要等 Harness 提供 hook；下列流程用于其他平台或其子代理事件（Trae 目前没有 `SubagentStart` / `SubagentStop`）。
 
 让平台在子代理启动时把 `AGENT_MONITOR_TASK_ID`、`AGENT_MONITOR_STEP_ID`、`AGENT_MONITOR_RUN_ID`、`AGENT_MONITOR_AGENT` 放进环境变量，并在 `SubagentStart` / `SubagentStop`（或等价事件）里分别执行统一入口 `progress.mjs heartbeat`：
 
@@ -190,6 +193,63 @@ doubao-work-plugin/
 - 接口校验：仅 POST（否则 405）；body 上限 32768 字节；坏 JSON / 未知 event / 缺 `session_id` 返回 400；响应均带 `Cache-Control: no-store`。
 - 本地联调：重启 monitor 加载新接口后，用 `tests/doubao-work-hooks-test.mjs`（真实 monitor 子进程 + 临时台账 + 插件脚本联合用例）与 `tests/doubao-work-plugin-test.mjs`（stub HTTP + 四事件真实 stdin）验证，日常不要手写 runs/tasks JSON。
 - 个人插件上传/加载：`dbx upload --source personal --cwd doubao-work-plugin`。截至 2026-12-20，平台上传入口会返回「当前上传入口不支持 Hooks……若需要保留，请使用支持 Hooks 的入口」并拒绝保存；这是平台入口限制，**不要删掉 `com.doubao/hooks/` 去绕过**。插件包与 monitor 接口已通过自动化与 18741 实机探针验证，待平台支持 Hooks 的个人入口（或支持的豆包工作版本/本地加载方式）直接加载该目录即可生效。
+
+### 2.8 Trae CN Hooks 自动活动上报（原生）
+
+Trae CN 原生支持 Hooks：本机 1.107.1 安装包内已包含 `.trae/hooks.json` 与全局 `hooks.json` 的资源定义，**不需要个人插件**。本项目采用全局配置，四个事件全覆盖；豆包工作仍走 2.7 的个人插件方案，两套上报并存、互不影响。
+
+配置位置：
+
+- 全局：`%USERPROFILE%\.trae-cn\hooks.json`（macOS/Linux `~/.trae-cn/hooks.json`）——本项目使用这一层；
+- 项目：`<项目>\.trae\hooks.json`（可选，本项目不使用）。
+
+安装/卸载（合并写入，不动用户其他 Hook）：
+
+```powershell
+node scripts/install-trae-hooks.mjs                    # 写入全局 %USERPROFILE%\.trae-cn\hooks.json
+node scripts/install-trae-hooks.mjs --target <hooks.json>   # 指定目标文件（也可用环境变量 QB_TRAE_HOOKS_FILE）
+node scripts/install-trae-hooks.mjs --dry-run          # 只打印将要写入的内容
+node scripts/install-trae-hooks.mjs --remove           # 只移除本方案的四条命令
+```
+
+- 合并写入、幂等：二次执行不会重复追加；写前备份 `<target>.bak-<时间戳>`，原子写；遇到坏 JSON 退出码 1 且不改文件；不覆盖用户已有的其他 Hook。
+- 每事件命令形如 `node "<仓库绝对路径>\scripts\trae-hook.mjs"`，`timeout: 5`（单位秒）。
+- Trae 传入的 stdin 字段：通用 `session_id`、`cwd`、`hook_event_name`、`workspace_roots`；`UserPromptSubmit` 带 `prompt`，`PreToolUse` / `PostToolUse` 带 `tool_name`、`tool_input`、`tool_response`，`Stop` 带 `last_assistant_message`。
+
+监控端新增 `POST /api/hooks/trae`（与 `/api/hooks/doubao-work` 并列）：
+
+| 事件 | 写入的 run 阶段 | progress | 状态 |
+|---|---|---|---|
+| `UserPromptSubmit` | Trae · 接收任务 | 收到新输入 | `running` |
+| `PreToolUse` | Trae · 调用工具 | `调用 <tool_name>` | `running` |
+| `PostToolUse` | Trae · 工具完成 | `<tool_name> 已完成` | `running` |
+| `Stop` | Trae · 本轮结束 | 本轮结束 | `done` |
+
+- 只写 `runs/<taskId>/trae-<sha1(session_id)前12位>.json` 心跳，**不改 tasks 台账**；`agent: "Trae"`、`role: "trae"`，`stepId` 取任务当前 `doing` 步骤。
+- 任务匹配优先级：`task_id` → `session_id` / `conversation` → `cwd` → 当前任务指针。未命中返回 `matched:false` 且不落盘。
+- 接口校验与豆包端点共用同一套：仅 POST（否则 405）、body 上限、坏 JSON / 未知事件 / 缺 `session_id` 返回 400、响应带 `Cache-Control: no-store`。
+- 同一 session 命中另一任务时，旧任务下的活跃 `trae-*` run 置 `done`，phase「Trae · 会话已切换」。
+- 上报脚本 `scripts/trae-hook.mjs`：读 stdin，只取白名单 `session_id` / `cwd` / `tool_name`，POST `http://127.0.0.1:${AGENT_MONITOR_PORT:-18741}/api/hooks/trae`，请求超时 800ms；stdin 非法、monitor 未启动或超时等任何错误都静默 `exit 0` 且 `stdout` 为空；只处理四个白名单事件（`SessionStart` 等其他事件直接跳过、不发请求），`cwd` 缺失时用 `workspace_roots[0]` 兜底；**不转发** `prompt`、`tool_input`、`tool_response`、`last_assistant_message`。
+
+限制与前提：
+
+- **无子代理事件**：Trae 没有 `SubagentStart` / `SubagentStop`，子代理内部的工具调用拿不到 Hook；子代理进度仍按 2.1 / 2.2 由主代理或 `progress.mjs run` 写。
+- **同步阻塞**：Hook 同步阻塞执行，没有 `async` 字段，`timeout` 单位是秒、默认 30；脚本必须保持毫秒级返回，否则会拖慢 Trae 主流程。豆包插件的 `async: true` 在本方案不适用。
+- **需要启用**：首次使用要在 Trae「设置 > Hooks」启用该配置（安全提示）；运行方式选「本地自动运行」才能稳定访问 `127.0.0.1:18741`；未信任目录不加载 Hook。
+- `Stop` 只表示本轮结束，同一 session 的下一条 `UserPromptSubmit` 会把同一 runId 写回 `running`。
+- 两源并存：豆包工作走个人插件与 `/api/hooks/doubao-work`，Trae 走 `hooks.json` 与 `/api/hooks/trae`，各自的 run 前缀（`doubao-work-*` / `trae-*`）与匹配逻辑独立，互不影响。
+
+验证：
+
+```powershell
+node --check scripts/trae-hook.mjs
+node --check scripts/install-trae-hooks.mjs
+node tests/trae-hooks-test.mjs          # 监控端端点集成：命中/未命中/校验/会话切换/豆包回归
+node tests/trae-hook-script-test.mjs    # 真实 stdin + stub HTTP：白名单与静默失败
+node tests/trae-hooks-install-test.mjs  # 合并/幂等/备份/坏 JSON/--remove/--dry-run
+```
+
+实机验证（2026-12-21）：写入全局 `hooks.json` 后，新会话实测触发 `UserPromptSubmit` → `runs/<taskId>/trae-<hash>.json`（`agent: Trae`、`role: trae`），本轮结束的 `Stop` 写入「Trae · 本轮结束」并在看板显示「Trae（完成）」；Hooks 按会话加载，配置写入前已开始的会话不会补挂，需要新会话才能看到 `PreToolUse` / `PostToolUse` 阶段。
 
 ## 3. 对验收的约束
 

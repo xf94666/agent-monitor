@@ -81,6 +81,7 @@ node scripts/install-git-hooks.mjs
 - 时间语义：任务文件 mtime = 台账更新；runs 心跳 mtime = 最后活动（`lastActivityAt = max(任务文件 mtime, 全部 runs 心跳 mtime)`，用于展示/排序/45 秒无活动判定）；noProgress/stalled 由任务文件 mtime 与活跃心跳（非 done/completed/blocked/error/cancelled）续命；模型不写任何时间字段与 `estimateMin`。
 - 手机端：“已连接 · 最近在线 X” 表示本机推送心跳（`lastSeenAt`）；“数据最后变化于 X” 表示快照内容最后变化（`syncedAt`）。
 - 豆包工作自动活动：`doubao-work-plugin/` 个人插件通过 Hooks 在 `UserPromptSubmit` / `PreToolUse` / `PostToolUse` / `Stop` 时调用 `POST /api/hooks/doubao-work`，只写 `runs/<taskId>/doubao-work-<hash>.json` 心跳（只含白名单字段，不传 prompt/工具输入输出），复用现有台账+runs 综合检测。
+- Trae CN 自动活动：`node scripts/install-trae-hooks.mjs` 把四条命令合并写入全局 `%USERPROFILE%\.trae-cn\hooks.json`（`scripts/trae-hook.mjs`），四个事件 POST 到 `POST /api/hooks/trae`，只写 `runs/<taskId>/trae-<hash>.json` 心跳；与豆包工作方案并存，需在 Trae「设置 > Hooks」启用并选「本地自动运行」，详见 [`docs/hooks-and-progress.md` §2.8](docs/hooks-and-progress.md)。
 - 说明与限制见 `docs/hooks-and-progress.md`。
 
 ## 测试

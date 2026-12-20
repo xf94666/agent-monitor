@@ -41,6 +41,7 @@ Each feature file starts with an H1 title and one paragraph describing user-visi
 | Android 统一授权回调桥接 | `AndroidHost.beginUnifiedAuth()`、`agentmonitor://auth/callback` | 仅拉起 `authcenter://authorize`；冷启动/运行中回调均注入 JS；非回调 URL 不拦截 | `tests/android-auth-bridge-test.mjs`（50/0） | 已自动化（静态契约） |
 | 进度任务/步骤/心跳/提醒/run 包装 | `scripts/progress.mjs` 各子命令；监控窗口 `GET /api/reminders` | 步骤状态与子步骤归属正确；心跳续命与老化恢复；guard 阻止未收尾提交；start 支持 `--app` 且能自动识别豆包工作 | `tests/progress-unified-cli-test.mjs`、`tests/progress-reminders-test.mjs`、`tests/progress-cli-test.mjs`、`tests/progress-heartbeat-test.mjs`、`tests/progress-update-test.mjs` | 已自动化 |
 | 豆包工作 Hooks 自动活动上报 | 豆包工作个人插件 `doubao-work-plugin/com.doubao/hooks/hooks.json`；监控端 `POST /api/hooks/doubao-work` | 四事件写 runs 心跳并续命；Stop 后不再续命；未命中不落盘；会话切换旧 run 置 done；隐私字段不转发不落盘；插件→接口联合通过 | `tests/doubao-work-hooks-test.mjs`、`tests/doubao-work-plugin-test.mjs` | 已自动化；平台上传入口暂拒含 Hooks 包（见 feature Gotchas） |
+| Trae CN Hooks 自动活动上报 | 全局 `%USERPROFILE%\.trae-cn\hooks.json`（`node scripts/install-trae-hooks.mjs` 写入）；`scripts/trae-hook.mjs`；监控端 `POST /api/hooks/trae` | 真实 Trae 会话 `PreToolUse` 后监控窗口出现 `Trae · 调用工具`；`Stop` 后 run 变 done；安装器二次执行不重复；豆包端点回归正常 | `tests/trae-hooks-test.mjs`、`tests/trae-hook-script-test.mjs`、`tests/trae-hooks-install-test.mjs` | 自动化已覆盖；真实会话已验证 UserPromptSubmit/Stop 与看板展示，工具事件待新会话验收 |
 | 桌面看板时间口径/缓存/手动终止/多代理 | `http://127.0.0.1:18741/` 桌面看板 | 台账更新与最后活动区分；304 增量；多代理展示；终止交互 | `tests/time-consistency-test.mjs`、`tests/desktop-304-test.mjs`、`tests/multi-agent-display-test.mjs`、`tests/manual-terminate-ui-test.mjs` | 已自动化（UI 测试使用真实浏览器/运行时） |
 | 云端中转/增量同步/推送 | `cloud.mjs` API + 本机推送 | ingest 鉴权/gzip；state 校验 token；增量同步与旧协议兼容 | `tests/cloud-sync-test.mjs`、`tests/cloud-incremental-test.mjs`、`tests/full-chain-test.mjs`、`tests/pusher-incremental-test.mjs`、`tests/pusher-legacy-test.mjs` | 已自动化 |
 
@@ -50,4 +51,5 @@ Each feature file starts with an H1 title and one paragraph describing user-visi
 - [Android shell and auto-update](./android-shell-and-update.md) — server config, pinned HTTPS/offline page, unified auth bridge, real check/download/install update flow and permission round trip.
 - [Progress CLI and monitor](./progress-cli-and-monitor.md) — unified progress ledger, reminders, heartbeat, run wrapper, desktop board and local monitor API.
 - [Doubao Work hooks](./doubao-work-hooks.md) — personal plugin hooks, activity endpoint, task matching, runs heartbeat and privacy allowlist.
+- [Trae CN hooks](./trae-hooks.md) — native Trae hooks, installer into the global `hooks.json`, activity endpoint, task matching, runs heartbeat and privacy allowlist.
 - [Cloud sync and auth](./cloud-sync-and-auth.md) — cloud relay ingest/state, unified auth proxy, incremental sync and legacy pusher compatibility.
