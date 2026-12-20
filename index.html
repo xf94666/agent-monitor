@@ -152,6 +152,8 @@
   .section-title { font-size: 10.5px; letter-spacing: 1.1px; color: var(--muted); text-transform: uppercase; margin: 16px 0 8px; display: flex; align-items: center; gap: 8px; opacity: .85; }
   .section-title::after { content: ""; flex: 1; height: 1px; background: var(--line); opacity: .7; }
   .done-agents { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11px; color: var(--muted); }
+  .agent-line { margin-top: 4px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  .agent-line b { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
   .done-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: transparent; border: 1px solid var(--line); color: var(--muted); }
 
   .timeline { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 3px; font-size: 12px; }
@@ -247,6 +249,30 @@
   function fmtClockHM(ms) {
     try { return new Date(ms).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
   }
+  // 相对时间：刚刚 / N 秒前 / N 分钟前 / N 小时前 / M/D HH:mm（时间戳无效显示 —）。
+  function relTime(ms, now) {
+    const n = Number(ms);
+    const ref = Number(now) || Date.now();
+    if (!Number.isFinite(n) || n <= 0) return '—';
+    const diff = Math.max(0, ref - n);
+    if (diff < 5000) return '刚刚';
+    const sec = Math.floor(diff / 1000);
+    if (sec < 60) return `${sec} 秒前`;
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `${min} 分钟前`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr} 小时前`;
+    const d = new Date(n);
+    const mm = String(d.getMonth() + 1).padStart(2, '0'), dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0'), mi = String(d.getMinutes()).padStart(2, '0');
+    return `${mm}/${dd} ${hh}:${mi}`;
+  }
+  const AGENT_STATUS_TEXT = {
+    planning: '准备中', running: '运行中', waiting: '等待', completing: '收尾中',
+    completed: '完成', blocked: '等待', stalled: '已中断', error: '出错了', terminated: '已终止',
+  };
+  function agentStatusText(st) { return AGENT_STATUS_TEXT[st] || String(st || '运行中'); }
+  function agentPhase(a) { return String((a && (a.phase || a.progress || a.current)) || '').trim(); }
   function fmtDuration(ms) {
     if (!Number.isFinite(ms) || ms < 0) return '0 秒';
     const sec = Math.floor(ms / 1000);
@@ -616,17 +642,23 @@
     return String((s && (s.role || '')) || '').toLowerCase() === 'supervisor' || !!(s && s.supervisor === true);
   }
   function taskAgents(t) {
-    let agents = Array.isArray(t.agents) ? t.agents.filter((a) => !isSupervisorName(a && a.name)) : [];
-    const steps = Array.isArray(t.steps) ? t.steps : [];
+    const tRef = t || {};
+    let agents = Array.isArray(tRef.agents) ? tRef.agents.filter((a) => !isSupervisorName(a && a.name)) : [];
+    const known = new Set(agents.map((a) => a.name));
+    const steps = Array.isArray(tRef.steps) ? tRef.steps : [];
+    const pushAgent = (name, extra) => {
+      if (!name || known.has(name)) return;
+      known.add(name);
+      agents.push({ name, role: '', status: 'running', percent: 0, current: '', doing: [], completed: [], pending: [], waiting: [], updatedAt: '', completedAt: '', ...extra });
+    };
     if (!steps.length) {
       if (agents.length) return agents;
       return [{
-        name: t.agent || '当前任务', role: '', status: t.status || 'running', percent: t.percent,
-        current: t.summary || '', doing: t.doing || [], completed: t.completed || [], pending: t.pending || [], waiting: t.waiting || [],
-        updatedAt: '', completedAt: t.completedAt || '',
+        name: tRef.agent || '当前任务', role: '', status: tRef.status || 'running', percent: tRef.percent,
+        current: tRef.summary || '', doing: tRef.doing || [], completed: tRef.completed || [], pending: tRef.pending || [], waiting: tRef.waiting || [],
+        updatedAt: '', completedAt: tRef.completedAt || '',
       }];
     }
-    const known = new Set(agents.map((a) => a.name));
     const leaves = leafSteps(steps).filter((s) => !isSupervisorStep(s));
     leaves.forEach((s) => {
       if (!s.agent || known.has(s.agent)) return;
@@ -638,8 +670,40 @@
         : 'completed';
       agents.push({ name: s.agent, role: '', status, percent: 0, current: '', doing: [], completed: [], pending: [], waiting: [], updatedAt: '', completedAt: '' });
     });
+    // 合并活跃心跳代理：活跃 run 代理状态 running，phase/progress 取最新活跃 run。
+    const ACTIVE_RUN_STATUS = new Set(['running', 'doing', 'in_progress', 'in-progress', '']);
+    const runList = [...(Array.isArray(tRef.activeRuns) ? tRef.activeRuns : []), ...(Array.isArray(tRef.runs) ? tRef.runs : [])]
+      .filter((r) => r && r.active !== false && ACTIVE_RUN_STATUS.has(String(r.status || '').toLowerCase()));
+    runList.forEach((r) => {
+      const name = r.agent || '';
+      if (!name) return;
+      let existing = agents.find((a) => a.name === name);
+      if (!existing) {
+        pushAgent(name, { status: 'running', phase: r.phase || r.progress || '', progress: r.progress || '', active: true, stepId: r.stepId || '', runId: r.runId || '' });
+        existing = agents[agents.length - 1];
+      } else {
+        existing.status = 'running';
+        existing.active = true;
+        existing.phase = r.phase || r.progress || existing.phase || '';
+        existing.progress = r.progress || existing.progress || '';
+        existing.current = existing.current || existing.phase || r.progress || '';
+        existing.stepId = r.stepId || existing.stepId || '';
+        existing.runId = r.runId || existing.runId || '';
+      }
+    });
     if (agents.length) return agents;
-    return [{ name: '当前任务', role: '', status: t.status || 'running', percent: t.percent, current: t.summary || '', doing: [], completed: [], pending: [], waiting: [], updatedAt: '', completedAt: t.completedAt || '' }];
+    return [{ name: '当前任务', role: '', status: tRef.status || 'running', percent: tRef.percent, current: tRef.summary || '', doing: [], completed: [], pending: [], waiting: [], updatedAt: '', completedAt: tRef.completedAt || '' }];
+  }
+
+  function agentLabel(a) {
+    const name = escapeHtml(a.name || '代理');
+    const phase = agentPhase(a);
+    const tail = phase ? `${escapeHtml(agentStatusText(a.status))} · ${escapeHtml(phase)}` : escapeHtml(agentStatusText(a.status));
+    return `${name}（${tail}）`;
+  }
+  function agentLineHtml(agents) {
+    if (!agents || !agents.length) return '';
+    return `<div class="agent-line">${agents.map(agentLabel).join(' · ')}</div>`;
   }
 
   function collectWork(t) {
@@ -728,7 +792,13 @@
       else if (assigned.length && !doingN && !pendingN && !blockedN) liveStatus = 'completed';
       if (liveStatus === 'completed') finished.push({ ...a, name, completedCount: doneN });
     });
-    return { agents, stepsMode, totalSteps: workerLeaves.length, leaves: workerLeaves, done, doing: dedupedDoing, waitItems, finished };
+    const participating = agents.map((a) => {
+      const fin = finished.find((x) => x.name === a.name) || null;
+      const assigned = leavesByAgent.get(a.name || '') || [];
+      const doneCount = assigned.length ? assigned.filter((s) => s.status === 'done').length : items(a.completed).length;
+      return { ...(fin || {}), ...a, completedCount: fin && fin.completedCount != null ? fin.completedCount : doneCount };
+    });
+    return { agents, participating, stepsMode, totalSteps: workerLeaves.length, leaves: workerLeaves, done, doing: dedupedDoing, waitItems, finished };
   }
 
   function emptyLi(text) { return `<li class="empty-li">${escapeHtml(text)}</li>`; }
@@ -809,12 +879,15 @@
       ? `<span class="conf-tag low" title="${escapeHtml(t.estimateConfidenceNote || '')}">低置信</span>`
       : '';
     const actHtml = hasActual ? `实际 ${actualMin} 分` : '实际未知';
+    const rowAgents = taskAgents(t).filter((a) => !isSupervisorName(a.name));
+    const agentNames = rowAgents.map((a) => a.name).filter(Boolean).join('、');
 
     const metaParts = [
       doneLabel ? `<span>完成 ${escapeHtml(doneLabel)}</span>` : '',
       `<span>${estHtml}</span>`,
       confTag,
       `<span class="dr-actual">${actHtml}</span>`,
+      agentNames ? `<span class="dr-agents">${escapeHtml(agentNames)}</span>` : '',
     ].filter(Boolean).join('');
     return `<div class="done-row ${over ? 'over' : ''}" data-task-id="${escapeHtml(t.id)}" data-done-row="1">
       <span class="done-row-title" title="${escapeHtml(t.title || '未命名任务')}">${escapeHtml(t.title || '未命名任务')}</span>
@@ -829,8 +902,9 @@
     if (rawLeaves.length && rawLeaves.every(isSupervisorStep)) return '';
     const work = collectWork(t);
     const serverTime = Number(opts.serverTime || Date.now());
-    const updatedAt = Number(t.fileMtime || t.updatedAt || 0);
-    const stale = ACTIVE.has(st) && updatedAt && Date.now() - updatedAt > 45000;
+    const fileMtime = Number(t.fileMtime || t.updatedAt || 0);
+    const lastActivityAt = Number(t.lastActivityAt || t.updatedAt || t.fileMtime || 0);
+    const stale = ACTIVE.has(st) && lastActivityAt && Date.now() - lastActivityAt > 45000;
     const meta = [t.project, t.conversation].filter(Boolean).map(escapeHtml).join(' · ');
     const isDone = st === 'completed';
     const startLabel = t.startedAt || (Number(t.createdAtMs) ? fmtClockHM(Number(t.createdAtMs)) : '');
@@ -844,7 +918,7 @@
     const noProgress = !!t.noProgress && !t.stalled;
     if (t.stalled) warnTag = '<span class="tag warn">长时间无更新，已中断</span>';
     else if (noProgress) warnTag = '<span class="tag warn">超过 3 分钟无新进度，仍在进行中</span>';
-    else if (stale) warnTag = '<span class="tag warn">超过 45 秒未更新</span>';
+    else if (stale) warnTag = '<span class="tag warn">超过 45 秒无活动</span>';
     else if (t.autoClosed) warnTag = '<span class="tag warn">长时间无进展，已按收尾显示</span>';
 
     // 置信度小 tag（只出现在“预估总用时”标签旁 1 次）：动态估算 / 低置信
@@ -874,6 +948,8 @@
     <div class="subline">
       <span>开始 ${escapeHtml(startLabel || '—')}</span>
       ${isDone ? `<span>完成 ${escapeHtml(doneLabel || '—')}</span>` : `<span>当前 <b data-now-clock>${escapeHtml(fmtClockHM(Date.now()))}</b></span>`}
+      <span>台账更新 <b>${escapeHtml(relTime(fileMtime, Date.now()))}</b></span>
+      <span>最后活动 <b>${escapeHtml(relTime(lastActivityAt, Date.now()))}</b></span>
       <span class="subline-note">口径：共 = 已用 + 还剩；还剩 = 正在做剩余 + 阻塞/待做预估，每秒实时重算</span>
     </div>`;
 
@@ -888,12 +964,21 @@
           .map((it) => listItemHtml(it, { agent: it.agent, kind: it.blocked ? 'blocked' : 'pending', flag: it.blocked ? 'blocked' : '' })).join('')
       : emptyLi('没有待做的');
 
-    const finishedHtml = work.finished.length
-      ? `<div class="section-title">参与代理</div><div class="done-agents">${work.finished.map((a) => {
+    const participating = work.participating && work.participating.length ? work.participating : work.finished;
+    const finishedHtml = participating.length
+      ? `<div class="section-title">参与代理</div><div class="done-agents">${participating.map((a) => {
           const name = escapeHtml(a.name || '代理');
-          const cnt = a.completedCount != null ? a.completedCount : items(a.completed).length;
-          const at = a.completedAt ? ' · ' + escapeHtml(a.completedAt) : '';
-          return `<span class="done-chip">✓ ${name} · ${cnt} 项${at}</span>`;
+          const st = a.status || 'running';
+          const phase = agentPhase(a);
+          if (st === 'completed') {
+            const cnt = a.completedCount != null ? a.completedCount : items(a.completed).length;
+            const at = a.completedAt ? ' · ' + escapeHtml(a.completedAt) : '';
+            return `<span class="done-chip">✓ ${name} · ${cnt} 项${at}</span>`;
+          }
+          if (st === 'waiting' || st === 'blocked') {
+            return `<span class="done-chip">⏸ ${name}${phase ? ' · ' + escapeHtml(phase) : ''}</span>`;
+          }
+          return `<span class="done-chip">▶ ${name}${phase ? ' · ' + escapeHtml(phase) : ''}</span>`;
         }).join('')}</div>`
       : '';
 
@@ -914,6 +999,7 @@
         <div>
           <h2 class="task-title">${escapeHtml(t.title || '未命名任务')}${opts.recent ? '<span class="recent-tag">最近完成</span>' : ''}</h2>
           <div class="meta">${meta || '未填写项目/对话'}</div>
+          ${agentLineHtml(work.agents)}
         </div>
         <span class="badge ${escapeHtml(st)}">${escapeHtml(statusText(st, t.autoClosed))}</span>
       </div>
@@ -974,14 +1060,14 @@
     const errors = Array.isArray(payload.errors) ? payload.errors : [];
     const active = allTasks.filter((t) => ACTIVE.has(t.status));
     const stalled = allTasks.filter((t) => t.status === 'stalled')
-      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+      .sort((a, b) => Number(b.lastActivityAt || b.updatedAt || 0) - Number(a.lastActivityAt || a.updatedAt || 0));
     // 已完成任务列表：按更新时间倒序全部显示（旧任务也要能看到“补估 · 低置信”或“暂无预估（历史任务未记录）”，不能因只显示最新 1 个而看不到）。
     const completed = allTasks
       .filter((t) => t.status === 'completed')
-      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+      .sort((a, b) => Number(b.lastActivityAt || b.updatedAt || 0) - Number(a.lastActivityAt || a.updatedAt || 0));
     const latestDone = completed[0] || null;
     const RECENT_DONE_ROWS = 4;
-    const sig = JSON.stringify(active) + JSON.stringify(stalled) + JSON.stringify(errors) + JSON.stringify(completed.map((t) => [t.id, t.updatedAt]));
+    const sig = JSON.stringify(active) + JSON.stringify(stalled) + JSON.stringify(errors) + JSON.stringify(completed.map((t) => [t.id, t.updatedAt, t.lastActivityAt || 0]));
     if (sig !== lastSig) {
       lastSig = sig;
       let html = '';
@@ -1036,12 +1122,14 @@
     const active = allTasks.filter((t) => ACTIVE.has(t.status));
     const stalled = allTasks.filter((t) => t.status === 'stalled');
     const noProgress = active.filter((t) => t.noProgress === true).length;
-    const staleCount = active.filter((t) => Date.now() - Number(t.fileMtime || t.updatedAt || 0) > 45000).length;
+    const staleCount = active.filter((t) => Date.now() - Number(t.lastActivityAt || t.updatedAt || t.fileMtime || 0) > 45000).length;
+    const runningAgents = active.reduce((n, t) => n + taskAgents(t).filter((a) => a.active === true || a.status === 'running').length, 0);
     let warn = '';
     if (stalled.length) warn += ` · ${stalled.length} 个已中断`;
     if (noProgress) warn += ` · ${noProgress} 个长时间无进展`;
-    if (staleCount) warn += ` · <span class="stale">${staleCount} 个超过 45 秒未更新</span>`;
-    $('overview').innerHTML = `<b>${active.length}</b> 个进行中${warn}`;
+    if (staleCount) warn += ` · <span class="stale">${staleCount} 个超过 45 秒无活动</span>`;
+    const agentPart = runningAgents ? ` · <b>${runningAgents}</b> 个代理执行中` : '';
+    $('overview').innerHTML = `<b>${active.length}</b> 个进行中${agentPart}${warn}`;
   }
 
   function terminateTask(id) {
@@ -1222,7 +1310,7 @@
   });
 
   // 供自动化测试直接校验“剩 X 分 / 超过 N 分”统一 helper 与总进度加权算法。
-  window.__qbRemain = { overMinutes, remainOrOverLabel, stepTimingText, stepOverClass, cardOverClass, overrunInfo, overrunIsRed, progressStats, ringSegments, ringBg, fmtEstMin, computeTimeModel, ringBgSegs, kpiTotalHtml, kpiRemainHtml, legendHtml, fmtLeftMin, fmtDuration, timingPayloadOf, taskHtml, listItemHtml, collectWork, isSupervisorStep, isSupervisorName };
+  window.__qbRemain = { overMinutes, remainOrOverLabel, stepTimingText, stepOverClass, cardOverClass, overrunInfo, overrunIsRed, progressStats, ringSegments, ringBg, fmtEstMin, computeTimeModel, ringBgSegs, kpiTotalHtml, kpiRemainHtml, legendHtml, fmtLeftMin, fmtDuration, timingPayloadOf, taskHtml, listItemHtml, collectWork, isSupervisorStep, isSupervisorName, taskAgents, doneRowHtml, relTime, agentLineHtml };
 
   refresh();
   scheduleNext(NORMAL_POLL_MS);
