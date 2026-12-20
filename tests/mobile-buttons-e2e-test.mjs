@@ -648,6 +648,22 @@ async function main() {
     check('回调后 data-state=latest', afterCheck && afterCheck.state === 'latest', JSON.stringify(afterCheck));
     check('回调后按钮恢复可点', afterCheck && afterCheck.disabled === false, JSON.stringify(afterCheck));
 
+    // 原生自动更新各阶段回调（有更新/下载中/授权/安装中/错误）：文案、data-state 与按钮恢复均正确
+    const statusCases = [
+      ['available', '发现新版本 v0.0.6（当前 v0.0.5），自动更新已关闭'],
+      ['downloading', '发现新版本 v0.0.6，正在下载…'],
+      ['permission', '请在系统设置中允许本应用安装未知应用，返回后继续安装 v0.0.6'],
+      ['installing', '正在安装新版本 v0.0.6'],
+      ['error', '检查更新失败，请检查网络后重试'],
+    ];
+    for (const [status, message] of statusCases) {
+      await evalJs(cdp, `window.__agentMonitorOnUpdateCheck({ status: ${JSON.stringify(status)}, available: ${status !== 'error'}, currentVersion: '0.0.5', latestVersion: '0.0.6', message: ${JSON.stringify(message)} }); 'ok'`);
+      await wait(120);
+      const res = await evalJs(cdp, `(() => { const el = document.getElementById('updateStatus'); const btn = document.getElementById('checkUpdateBtn'); return el ? { text: el.textContent, state: el.dataset.state, disabled: btn ? btn.disabled : null } : null; })()`);
+      check(`回调状态 ${status}：文案与 data-state 正确`, res && res.text === message && res.state === status, JSON.stringify(res));
+      check(`回调状态 ${status}：按钮恢复可点`, res && res.disabled === false, JSON.stringify(res));
+    }
+
     await evalJs(cdp, `delete window.AndroidHost; 'ok'`);
     await realClick(cdp, '#checkUpdateBtn');
     await wait(300);
