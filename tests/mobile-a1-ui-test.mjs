@@ -251,13 +251,46 @@ async function main() {
     await reachability(cdp, '08');
     await shootFull(cdp, '08-tasks-overview-full.png');
 
-    // ---- 09 展开态 ----
-    await evalJs(cdp, 'document.querySelector(\'[data-toggle]\').click(); "ok"');
+    // ---- 09 详情分组折叠/展开（当前真实布局：概览卡 + 详情分组） ----
+    const groupStateExpr = `(() => {
+      const card = document.querySelector('[data-role="task-detail-card"]');
+      if (!card) return { found: false };
+      const sec = card.querySelector('[data-group="doing"]');
+      const btn = card.querySelector('[data-group-toggle="doing"]');
+      const items = sec ? Array.from(sec.querySelectorAll('ul[data-group-list] li')) : [];
+      return {
+        found: true,
+        text: card.innerText,
+        expanded: btn ? btn.getAttribute('aria-expanded') : null,
+        collapsed: sec ? sec.classList.contains('is-collapsed') : null,
+        itemCount: items.length,
+        visibleCount: items.filter((li) => li.offsetParent !== null).length,
+      };
+    })()`;
+    let groupInfo = JSON.parse(await evalJs(cdp, 'JSON.stringify(' + groupStateExpr + ')'));
+    check('09 详情卡含已完成「初始化项目骨架」与待做「回归测试」',
+      groupInfo.found && groupInfo.text.includes('初始化项目骨架') && groupInfo.text.includes('回归测试'),
+      groupInfo.text.slice(0, 120));
+    check('09 完成步骤时间信息只显示一次（实际 8 分 · 预估 3 分）',
+      groupInfo.found && (groupInfo.text.match(/实际 8 分 · 预估 3 分/g) || []).length === 1,
+      groupInfo.text.slice(0, 220));
+
+    // 点击真实分组折叠按钮收起「正在做」
+    await evalJs(cdp, 'document.querySelector(\'[data-group-toggle="doing"]\').click(); "ok"');
     await wait(300);
-    const detailHtml = await evalJs(cdp, 'document.querySelector(\'[data-role="task-card"] .detail\') ? document.querySelector(\'[data-role="task-card"] .detail\').innerText : ""');
-    check('09 展开步骤已渲染', detailHtml.includes('初始化项目骨架') && detailHtml.includes('回归测试'), detailHtml.slice(0, 120));
-    check('09 展开后出现「收起步骤」', await evalJs(cdp, 'document.body.innerText.includes("收起步骤")'));
-    check('09 完成步骤时间信息不重复显示', (detailHtml.match(/实际 8 分 · 预估 3 分/g) || []).length === 1, detailHtml.slice(0, 220));
+    groupInfo = JSON.parse(await evalJs(cdp, 'JSON.stringify(' + groupStateExpr + ')'));
+    check('09 点击分组按钮后「正在做」收起（aria-expanded=false / is-collapsed / 条目不可见）',
+      groupInfo.found && groupInfo.expanded === 'false' && groupInfo.collapsed === true && groupInfo.visibleCount === 0,
+      JSON.stringify(groupInfo));
+
+    // 再次点击恢复展开
+    await evalJs(cdp, 'document.querySelector(\'[data-group-toggle="doing"]\').click(); "ok"');
+    await wait(300);
+    groupInfo = JSON.parse(await evalJs(cdp, 'JSON.stringify(' + groupStateExpr + ')'));
+    check('09 再次点击后「正在做」恢复展开（aria-expanded=true / 无 is-collapsed / 条目可见）',
+      groupInfo.found && groupInfo.expanded === 'true' && groupInfo.collapsed === false && groupInfo.visibleCount > 0,
+      JSON.stringify(groupInfo));
+
     await shoot(cdp, '09-task-expanded.png');
     await reachability(cdp, '09');
     await shootFull(cdp, '09-task-expanded-full.png');
