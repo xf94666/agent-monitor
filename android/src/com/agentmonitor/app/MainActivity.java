@@ -65,6 +65,10 @@ public class MainActivity extends Activity {
     private WebView web;
     private ProgressBar progress;
     private LinearLayout configView;
+    private TextView configBack;
+    private TextView configTitle;
+    private TextView configDesc;
+    private Button configSubmitBtn;
     private EditText serverInput;
     private TextView configError;
     private X509Certificate pinnedCert;
@@ -357,17 +361,41 @@ public class MainActivity extends Activity {
     private void buildConfigView() {
         configView = new LinearLayout(this);
         configView.setOrientation(LinearLayout.VERTICAL);
+        configView.setGravity(Gravity.CENTER_HORIZONTAL);
         configView.setBackgroundColor(0xFFF2F4F7);
         int pad = dp(16);
-        configView.setPadding(pad, dp(18), pad, dp(20));
+        configView.setPadding(pad, dp(10), pad, dp(20));
+        int innerWidth = Math.min(getResources().getDisplayMetrics().widthPixels - pad * 2, dp(620));
+        if (innerWidth <= 0) innerWidth = ViewGroup.LayoutParams.MATCH_PARENT;
+
+        // 顶部返回：从应用内进入配置时，返回后继续停留在原 WebView，不清登录态。
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        configBack = new TextView(this);
+        configBack.setText("‹ 返回");
+        configBack.setTextSize(15);
+        configBack.setTypeface(Typeface.DEFAULT_BOLD);
+        configBack.setTextColor(0xFF0A84FF);
+        configBack.setContentDescription("返回");
+        configBack.setGravity(Gravity.CENTER_VERTICAL);
+        configBack.setPadding(dp(4), 0, dp(12), 0);
+        configBack.setMinWidth(dp(48));
+        configBack.setMinHeight(dp(44));
+        configBack.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { onConfigBack(); }
+        });
+        topBar.addView(configBack, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
+        configView.addView(topBar, new LinearLayout.LayoutParams(innerWidth, dp(44)));
 
         // 品牌图标：代码绘制浅蓝圆角底 + 字母徽标，不引用外部资源。
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams brandLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        brandLp.topMargin = dp(14);
-        brandLp.bottomMargin = dp(30);
+                innerWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
+        brandLp.topMargin = dp(4);
+        brandLp.bottomMargin = dp(24);
 
         GradientDrawable iconBg = new GradientDrawable();
         iconBg.setColor(0xFFE8F3FF);
@@ -383,23 +411,23 @@ public class MainActivity extends Activity {
         iconLp.bottomMargin = dp(16);
         brand.addView(icon, iconLp);
 
-        TextView title = new TextView(this);
-        title.setText("连接你的服务器");
-        title.setTextSize(30);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextColor(0xFF111827);
+        configTitle = new TextView(this);
+        configTitle.setText("连接你的服务器");
+        configTitle.setTextSize(30);
+        configTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        configTitle.setTextColor(0xFF111827);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                innerWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
         titleLp.bottomMargin = dp(10);
-        brand.addView(title, titleLp);
+        brand.addView(configTitle, titleLp);
 
-        TextView desc = new TextView(this);
-        desc.setText("连接本机 Agent 运行所在的服务，查看实时进度与状态。");
-        desc.setTextSize(14);
-        desc.setTextColor(0xFF6B7280);
-        desc.setLineSpacing(dp(2), 1f);
-        brand.addView(desc, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        configDesc = new TextView(this);
+        configDesc.setText("连接本机 Agent 运行所在的服务，查看实时进度与状态。");
+        configDesc.setTextSize(14);
+        configDesc.setTextColor(0xFF6B7280);
+        configDesc.setLineSpacing(dp(2), 1f);
+        brand.addView(configDesc, new LinearLayout.LayoutParams(
+                innerWidth, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         configView.addView(brand, brandLp);
 
@@ -413,7 +441,7 @@ public class MainActivity extends Activity {
         card.setElevation(dp(3));
         card.setPadding(dp(20), dp(22), dp(20), dp(22));
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                innerWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
 
         TextView label = new TextView(this);
         label.setText("服务器地址");
@@ -462,24 +490,24 @@ public class MainActivity extends Activity {
         errLp.bottomMargin = dp(16);
         card.addView(configError, errLp);
 
-        Button btn = new Button(this);
-        btn.setText("连接服务器");
-        btn.setTextColor(0xFFFFFFFF);
-        btn.setTextSize(16);
-        btn.setTypeface(Typeface.DEFAULT_BOLD);
-        btn.setAllCaps(false);
+        configSubmitBtn = new Button(this);
+        configSubmitBtn.setText("连接服务器");
+        configSubmitBtn.setTextColor(0xFFFFFFFF);
+        configSubmitBtn.setTextSize(16);
+        configSubmitBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        configSubmitBtn.setAllCaps(false);
         GradientDrawable btnBg = new GradientDrawable();
         btnBg.setColor(0xFF0A84FF);
         btnBg.setCornerRadius(dp(14));
-        btn.setBackground(btnBg);
-        btn.setMinimumHeight(dp(52));
-        btn.setPadding(dp(16), 0, dp(16), 0);
-        btn.setOnClickListener(new View.OnClickListener() {
+        configSubmitBtn.setBackground(btnBg);
+        configSubmitBtn.setMinimumHeight(dp(52));
+        configSubmitBtn.setPadding(dp(16), 0, dp(16), 0);
+        configSubmitBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { onConnectClicked(); }
         });
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
-        card.addView(btn, btnLp);
+        card.addView(configSubmitBtn, btnLp);
 
         configView.addView(card, cardLp);
 
@@ -488,8 +516,8 @@ public class MainActivity extends Activity {
         footer.setTextSize(13);
         footer.setTextColor(0xFF6B7280);
         LinearLayout.LayoutParams footerLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        footerLp.topMargin = dp(22);
+                innerWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
+        footerLp.topMargin = dp(18);
         configView.addView(footer, footerLp);
 
         root.addView(configView, new FrameLayout.LayoutParams(
@@ -498,13 +526,37 @@ public class MainActivity extends Activity {
 
     private void showConfigView() {
         if (configView == null) buildConfigView();
+        boolean hasSaved = savedUrl != null && !savedUrl.isEmpty();
         configView.setVisibility(View.VISIBLE);
         web.setVisibility(View.GONE);
         if (progress != null) progress.setVisibility(View.GONE);
+        if (configBack != null) configBack.setVisibility(hasSaved ? View.VISIBLE : View.GONE);
+        if (configTitle != null) configTitle.setText(hasSaved ? "服务器配置" : "连接你的服务器");
+        if (configDesc != null) {
+            configDesc.setText(hasSaved
+                    ? "查看当前连接的服务器，或修改地址后重新连接。"
+                    : "连接本机 Agent 运行所在的服务，查看实时进度与状态。");
+        }
+        if (configSubmitBtn != null) configSubmitBtn.setText(hasSaved ? "保存并连接" : "连接服务器");
         configError.setText("");
         configError.setVisibility(View.GONE);
         serverInput.setText(savedUrl == null ? "" : savedUrl);
         serverInput.setSelection(serverInput.getText().length());
+    }
+
+    private void onConfigBack() {
+        if (configView == null || configView.getVisibility() != View.VISIBLE) return;
+        if (savedUrl != null && !savedUrl.isEmpty()) {
+            hideConfigView();
+        } else {
+            finish();
+        }
+    }
+
+    private void hideConfigView() {
+        if (configView != null) configView.setVisibility(View.GONE);
+        if (web != null) web.setVisibility(View.VISIBLE);
+        if (progress != null) progress.setVisibility(View.GONE);
     }
 
     private void onConnectClicked() {
@@ -515,9 +567,16 @@ public class MainActivity extends Activity {
             configError.setVisibility(View.VISIBLE);
             return;
         }
+        String previous = savedUrl == null ? "" : savedUrl;
         prefs().edit().putString(KEY_SERVER_URL, normalized).apply();
         savedUrl = normalized;
-        openWeb(normalized);
+        String current = web == null || web.getUrl() == null ? "" : web.getUrl();
+        // 地址没变且当前 WebView 仍在该地址：直接返回原页面，不重载、不丢登录态。
+        if (normalized.equals(previous) && current.startsWith(normalized)) {
+            hideConfigView();
+        } else {
+            openWeb(normalized);
+        }
     }
 
     private void openWeb(String url) {
@@ -529,9 +588,8 @@ public class MainActivity extends Activity {
     }
 
     private void onReconfigure() {
-        web.stopLoading();
-        prefs().edit().remove(KEY_SERVER_URL).apply();
-        savedUrl = "";
+        if (web != null) web.stopLoading();
+        // 保留已保存地址与 WebView（含登录态）；配置页可返回原页面。
         showConfigView();
     }
 
@@ -622,7 +680,11 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (configView != null && configView.getVisibility() == View.VISIBLE) {
-            super.onBackPressed();
+            if (savedUrl != null && !savedUrl.isEmpty()) {
+                hideConfigView();
+            } else {
+                super.onBackPressed();
+            }
             return;
         }
         if (web != null && web.canGoBack()) {

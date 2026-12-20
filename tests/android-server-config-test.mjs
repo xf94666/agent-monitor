@@ -102,6 +102,23 @@ check(/0xFF111827|0xFF1B2733/.test(java), '浅色主题下正文/标题深色，
 check(!/0xFF2563EB/.test(java), '不再使用旧主按钮蓝 #2563EB');
 check(!/跳过/.test(java), '配置页不提供「跳过」假按钮');
 
+// ---------- 3c. 应用内服务器配置：返回原页面、不丢登录态 ----------
+const reconfigureBlock = (java.match(/private void onReconfigure\(\)\s*\{[\s\S]*?\n\s*\}/) || [])[0] || '';
+check(!/remove\(KEY_SERVER_URL\)/.test(java), 'MainActivity 不再删除已保存的服务器地址');
+check(!/savedUrl\s*=\s*""/.test(reconfigureBlock), 'onReconfigure 不清空 savedUrl');
+check(/private void onConfigBack\(\)/.test(java), '存在 onConfigBack 返回逻辑');
+check(/private void hideConfigView\(\)/.test(java), '存在 hideConfigView，返回时保留 WebView 与原页面');
+check(/configBack\.setOnClickListener/.test(java), '配置页提供可点击的返回入口');
+check(/configBack\.setText\("‹ 返回"\)/.test(java), '配置页返回入口文案为「‹ 返回」');
+check(/configBack\.setVisibility\(hasSaved \? View\.VISIBLE : View\.GONE\)/.test(java), '首次配置不显示返回，应用内配置显示返回');
+check(/setText\(hasSaved \? "服务器配置" : "连接你的服务器"\)/.test(java), '应用内配置页标题为「服务器配置」');
+check(/setText\(hasSaved \? "保存并连接" : "连接服务器"\)/.test(java), '应用内配置页主按钮为「保存并连接」');
+check(/current\.startsWith\(normalized\)[\s\S]*?hideConfigView\(\)/.test(java), '地址未变且 WebView 仍在原页面时直接返回，不重载不丢登录态');
+const backBlock = (java.match(/public void onBackPressed\(\)\s*\{[\s\S]*?\n\s*\}/) || [])[0] || '';
+check(backBlock.includes('hideConfigView()'), '系统返回键在配置页会先返回原 WebView，而不是退出 Activity');
+check(!/if \(configView != null && configView\.getVisibility\(\) == View\.VISIBLE\) \{\s*super\.onBackPressed\(\);/.test(java),
+  '配置页返回不再直接退出 Activity');
+
 // ---------- 4. offline.html ----------
 const offline = read('android/assets/offline.html');
 check(offline.includes('reconfigure'), 'offline.html 提供「重新配置服务器」bridge 入口');
