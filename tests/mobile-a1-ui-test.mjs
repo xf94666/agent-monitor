@@ -58,7 +58,7 @@ let scenario = 'full';
 
 function stateBody() {
   return {
-    ok: true, serverTime: Date.now(), syncedAt: Date.now(), user: { name: 'demo-1024' },
+    ok: true, serverTime: Date.now(), syncedAt: Date.now(), lastSeenAt: Date.now(), user: { name: 'demo-1024' },
     state: { tasks: scenario === 'empty' ? [] : tasksFull },
   };
 }
@@ -247,6 +247,28 @@ async function main() {
     check('08 含「超预估」黄胶囊', await evalJs(cdp, 'document.body.innerText.includes("超预估")'));
     check('08 含「已中断」任务', await evalJs(cdp, 'document.body.innerText.includes("已中断")'));
     check('08 头部统计文案', await evalJs(cdp, 'document.getElementById("headerStats").innerText.includes("个任务")'));
+    const phoneLayout = JSON.parse(await evalJs(cdp, `JSON.stringify((() => {
+      const ovCard = document.querySelector('.overview-card');
+      const firstGroup = document.querySelector('.status-col');
+      const ovAgents = document.querySelector('.ov-agents');
+      const tdAgents = document.querySelector('.td-agents');
+      const ovUpd = document.querySelector('.ov-upd');
+      const gap = ovCard && firstGroup ? Math.round(firstGroup.getBoundingClientRect().top - ovCard.getBoundingClientRect().bottom) : -1;
+      return {
+        title: document.querySelector('.header h1')?.textContent || '',
+        sync: document.getElementById('syncText')?.textContent || '',
+        ovAgents: ovAgents ? getComputedStyle(ovAgents).display : '',
+        tdAgents: tdAgents ? getComputedStyle(tdAgents).display : '',
+        ovUpd: ovUpd ? { display: getComputedStyle(ovUpd).display, text: ovUpd.textContent } : null,
+        gap,
+        border: firstGroup ? getComputedStyle(firstGroup).borderTopLeftRadius : '',
+        bg: firstGroup ? getComputedStyle(firstGroup).backgroundColor : ''
+      };
+    })())`));
+    check('08 手机端隐藏概览代理标签与参与代理区块', phoneLayout.ovAgents === 'none' && phoneLayout.tdAgents === 'none', JSON.stringify(phoneLayout));
+    check('08 手机端保留旧版分开卡片布局', phoneLayout.gap >= 8 && phoneLayout.border === '16px' && phoneLayout.bg === 'rgb(255, 255, 255)', JSON.stringify(phoneLayout));
+    check('08 保留标题与连接文案更新', phoneLayout.title === '任务进度' && phoneLayout.sync.includes('最近在线'), JSON.stringify({ title: phoneLayout.title, sync: phoneLayout.sync }));
+    check('08 保留最后活动/台账更新文案', !!phoneLayout.ovUpd && phoneLayout.ovUpd.display !== 'none' && phoneLayout.ovUpd.text.includes('最后活动') && phoneLayout.ovUpd.text.includes('台账更新'), JSON.stringify(phoneLayout.ovUpd));
     await shoot(cdp, '08-tasks-overview.png');
     await reachability(cdp, '08');
     await shootFull(cdp, '08-tasks-overview-full.png');

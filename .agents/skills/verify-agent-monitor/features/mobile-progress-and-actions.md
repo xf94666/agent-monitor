@@ -27,7 +27,7 @@ Preconditions:
 - **Full click-through.** Run `node tests/mobile-buttons-e2e-test.mjs`. Exit code 0; output `全按钮 E2E 汇总：PASS 142 / FAIL 0` and sections 1–5 all pass.
 - **Update callback states.** In the `我的页` section, the test clicks `#checkUpdateBtn`, asserts `正在检查更新…` and `data-state=checking`, injects `window.__agentMonitorOnUpdateCheck` for `latest/available/downloading/permission/installing/error`, and checks `#updateStatus` text, `data-state` and button re-enable.
 - **No-bridge fallback.** The same test removes `window.AndroidHost`, clicks `#meConfigBtn`/`#checkUpdateBtn`/空态 server switch, and asserts `#appToast`/网页版提示 while token and current view stay unchanged.
-- **Baseline A1 UI.** Run `node tests/mobile-a1-ui-test.mjs`. Exit code 0; `PASS 55 / FAIL 0` including 我的页 auto-update switch and version text.
+- **Baseline A1 UI.** Run `node tests/mobile-a1-ui-test.mjs`. Exit code 0; `PASS 59 / FAIL 0` including 我的页 auto-update switch and version text, 手机端隐藏概览代理标签与“参与代理”区块、保留旧版分开卡片布局、标题/连接文案/时间文案更新。
 - **Adjacent regressions.** Run `node tests/mobile-overview-test.mjs`, `node tests/mobile-group-limit-test.mjs`, `node tests/mobile-parity-test.mjs`, `node tests/mobile-incremental-test.mjs`, `node tests/mobile-clock-test.mjs`; all exit 0.
 - **Proof for UI changes.** For layout/copy changes, also capture a real Chrome/Android screenshot and inspect it; do not rely only on headless DOM assertions.
 
@@ -37,3 +37,4 @@ Preconditions:
 - `mobile-responsive-ui-test.mjs` has a known HEAD baseline failure (46/8) at wide desktop widths; verify against a clean HEAD worktree before treating it as a regression.
 - Clicking a button after deleting `window.AndroidHost` must not call `showLogin()` or clear the token; only a toast/status message should change.
 - The task switcher and group state are local DOM state; reload the document with `navigateFresh()` when testing persistence of localStorage/bridge initialization.
+- 手机宽度（≤599px）保持旧版精简布局：隐藏 `.ov-agents` 和 `.td-agents`，只保留概览卡、时间文案与分开的状态分组卡；平板/桌面（≥600px）继续展示代理标签与“参与代理”区块。
