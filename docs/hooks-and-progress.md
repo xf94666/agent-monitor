@@ -39,66 +39,74 @@ node scripts/progress.mjs guard
 
 ### 2.0 统一入口：progress CLI
 
-AI 默认只调用 `scripts/progress.mjs`，不手写 `tasks/*.json`，也不直接写 `runs/*.json`。任意工作目录都可用绝对路径调用：
+AI 只调用 `scripts/progress.mjs`，**不手写 `tasks/*.json`，也不手写 `runs/*.json`**；任意工作目录都可用绝对路径调用：
 
 ```powershell
 node "D:\Code\Project\vibe\agent-monitor\scripts\progress.mjs" start "任务标题" --project agent-monitor --step "步骤1" --step "步骤2"
-node "D:\Code\Project\vibe\agent-monitor\scripts\progress.mjs" step s1 doing --note "开始"
+node "D:\Code\Project\vibe\agent-monitor\scripts\progress.mjs" step s1 doing --note "开始" --agent 执行子代理A
 node "D:\Code\Project\vibe\agent-monitor\scripts\progress.mjs" step s1 done --result "完成"
+node "D:\Code\Project\vibe\agent-monitor\scripts\progress.mjs" add-step s1.a "子任务A" --parent s1 --agent 执行子代理B --status doing
+node "D:\Code\Project\vibe\agent-monitor\scripts\progress.mjs" heartbeat --run s1-a --step s1.a --agent 执行子代理B --phase "扫描" --status running
+node "D:\Code\Project\vibe\agent-monitor\scripts\progress.mjs" run --step s2 --run s2-auto --agent 执行子代理C --phase "执行" -- <命令> [args...]
 node "D:\Code\Project\vibe\agent-monitor\scripts\progress.mjs" finish
 node "D:\Code\Project\vibe\agent-monitor\scripts\progress.mjs" current
 node "D:\Code\Project\vibe\agent-monitor\scripts\progress.mjs" guard [--task <taskId>] [--json] [--soft]
 ```
 
-- `start` 自动生成 taskId、步骤 ID、任务 JSON 和当前任务指针 `.current-task.json`（第一步默认 `doing`）。
-- `step` / `finish` / `current` / `guard` 默认沿用当前任务；并行任务加 `--task <taskId>`。
+- `start` 自动生成 taskId、步骤 ID、任务 JSON 和当前任务指针 `.current-task.json`（第一步默认 `doing`）；`--agent` 指定默认代理，赋给所有初始步骤。
+- `step <stepId> doing|done|blocked|pending [--note] [--result] [--agent <代理名>]`：传 `--agent` 时把该步骤代理更新为该值；`finish` / `current` / `guard` 默认沿用当前任务；并行任务加 `--task <taskId>`。
+- `add-step <stepId> "标题" [--parent <父步骤id>] [--agent <代理名>] [--status pending|doing]`：追加步骤/子步骤；`--parent` 必须已存在，步骤 id 不能重复，失败且不改文件；新增步骤后任务状态回到 `running`（已终止除外）。
+- `heartbeat --run <runId> [--step <stepId>] [--agent <代理名>] [--phase <阶段>] [--progress <说明>] [--status running|done|blocked] [--role <role>] [--error <文本>] [--error-count <n>]`：**只写 runs 心跳文件，不改 tasks 文件**；未传字段保留，`--run` 必填，步骤非空时必须存在于任务。
+- `run --step <stepId> [--task <taskId>] [--run <runId>] [--agent <代理名>] [--role <role>] [--phase <阶段>] -- <command> [args...]`：包装长命令（见 2.2），启动前置 `doing`、写 `running` 心跳，运行期间定时刷新心跳与任务 mtime，退出后按退出码写 `done`/`blocked` 并跑 `guard --soft`。
 - `start --replace` 会把旧的进行中任务标成 `error`、记录 `supersededBy` 并结束旧 `doing` 步骤，避免旧任务永久占位。
 - 最后一步 `done` 自动把任务收尾为 `completed`；有未完成步骤时只能 `finish --status waiting|error`。
 - 收到的“继续”应复用同一任务：先 `current` 查看，不要重新 `start`。
 - `guard` 用于收尾前自检（详见 2.5）：当前任务未收尾/有未完成步骤时退出码 2 并输出 `[进度提醒]`；已完成退出 0。
 
-旧命令 `progress-update.mjs` 与 `run-with-progress.mjs` 保留兼容。
+旧脚本 `scripts/progress-update.mjs` 与 `scripts/run-with-progress.mjs` 仅保留兼容（Harness hook / 旧脚本转发壳）：`run-with-progress.mjs` 把参数原样转发给 `progress.mjs run` 并透传退出码；新流程不再直接调用它们。
 
 ### 2.1 Harness 支持 hook 时
 
-让平台在子代理启动时把 `AGENT_MONITOR_TASK_ID`、`AGENT_MONITOR_STEP_ID`、`AGENT_MONITOR_RUN_ID`、`AGENT_MONITOR_AGENT` 放进环境变量，并在 `SubagentStart` / `SubagentStop`（或等价事件）里分别执行：
+让平台在子代理启动时把 `AGENT_MONITOR_TASK_ID`、`AGENT_MONITOR_STEP_ID`、`AGENT_MONITOR_RUN_ID`、`AGENT_MONITOR_AGENT` 放进环境变量，并在 `SubagentStart` / `SubagentStop`（或等价事件）里分别执行统一入口 `progress.mjs heartbeat`：
 
 ```powershell
-node scripts/progress-update.mjs --status doing --phase "子代理启动"
-node scripts/progress-update.mjs --status done --result "子代理完成"
+node scripts/progress.mjs heartbeat --status running --phase "子代理启动"
+node scripts/progress.mjs heartbeat --status done --progress "子代理完成"
 ```
 
-失败事件改为 `--status blocked --error "..." --error-count 1`。所有更新均为原子写入，不需要模型记得调用。
+失败事件改为 `--status blocked --error "..." --error-count 1`。心跳由 hook 事件触发，单次写入即可，不要求子代理定时轮询。兼容壳 `progress-update.mjs` 仍可被旧 Harness hook 调用，但新约定一律走 `progress.mjs heartbeat`；所有更新均为原子写入，不需要模型记得调用。
 
-### 2.2 没有 Harness hook：用包装脚本启动 CLI 命令
+### 2.2 没有 Harness hook：用 `progress.mjs run` 包装长命令
 
-自己启动的 CLI agent 或脚本可以用 `run-with-progress.mjs` 包一层：
+自己启动的 CLI agent 或脚本用统一入口 `progress.mjs run` 包一层（兼容壳 `run-with-progress.mjs` 原样转发到同一命令）：
 
 ```powershell
-node scripts/run-with-progress.mjs --task 20261220-1200-demo --step s1 --run s1-a --agent 执行子代理A -- node some-agent-cli.mjs
+node scripts/progress.mjs run --task 20261220-1200-demo --step s1 --run s1-a --agent 执行子代理A -- node some-agent-cli.mjs
 ```
 
-- 启动前自动写 `doing` 与 `runs/<taskId>/<runId>.json`（未传 `--run` 自动生成 `<stepId>-auto`）；
-- 运行期间每 10 秒自动刷新心跳和任务文件 mtime（`QB_PROGRESS_HEARTBEAT_MS` 可调），不依赖模型记得上报；
+- 启动前自动把步骤置 `doing`（传 `--agent` 同步写步骤代理），并写 `running` 心跳；未传 `--run` 自动生成 `<stepId>-auto`；
+- 运行期间每 `QB_PROGRESS_HEARTBEAT_MS`（最小 100，默认 10000）自动刷新心跳文件 mtime **并原子重写任务文件刷新任务 mtime**（状态没变不重复追加 history），不依赖模型记得上报；
 - 退出码 0 自动写 `done` 和 `result`，随后自动运行 `progress.mjs guard --task <taskId> --soft` 打印进度提醒；
-- 非 0 自动写 `blocked`、`lastError`、`errorCount`，同样在退出后打印进度提醒；
+- 非 0 / spawn error 自动写 `blocked`、`lastError`、`errorCount`，进程退出码保持子进程退出码（spawn error 用 1），同样在退出后打印进度提醒；
 - 提醒只打印、不改变包装命令本身的退出码；若该步骤后还有未完成步骤，输出 `[进度提醒]` 与下一步命令，提示调用方/AI 补更新后再结束。
 
-监控端分级兜底：3 分钟无更新且无活跃心跳只显示“长时间无进展”，保持进行中；默认 30 分钟无更新且无活跃心跳才兜底标记“已中断”（`QB_MONITOR_STALL_MS` 可调）；恢复写入或心跳刷新后自动恢复。任务运行期间应优先用上面的包装器执行长命令。
+监控端分级兜底以任务文件 mtime 与活跃心跳（status 非 done/completed/blocked/error/cancelled）的最大值为准：3 分钟无活动只显示“长时间无进展”，保持进行中；默认 30 分钟无活动才兜底标记“已中断”（`QB_MONITOR_NO_PROGRESS_MS` / `QB_MONITOR_STALL_MS` 可调）；恢复写入或心跳刷新后自动恢复；已结束的 done/blocked 心跳不再续命。任务运行期间应优先用上面的包装器执行长命令。
 
-注意：平台通过 `create_agent` 托管的子代理没有可由本仓库包裹的独立进程，**这类子代理的“已结束”事件只能靠 Harness hook 或主代理/规划者收尾核对**；Git hook 无法知道子代理是否做完。
+注意：平台通过 `create_agent` 托管的子代理没有可由本仓库包裹的独立进程，**这类子代理的“已结束”事件只能靠 Harness hook（`heartbeat --status done/blocked`）或主代理/规划者收尾核对**；Git hook 无法知道子代理是否做完。
 
 ### 2.3 手动/兜底调用
 
-AI 日常只用 `scripts/progress.mjs`；`progress-update.mjs` 保留给 Harness hook、包装器与兼容调用：
+子代理需要单次心跳时直接调用 `progress.mjs heartbeat`；台账状态（步骤 doing/done/blocked、收尾）由台账 Owner 通过 `step` / `add-step` / `finish` 更新：
 
 ```powershell
-node scripts/progress-update.mjs --task <taskId> --step <stepId> --status doing --note "开始"
-node scripts/progress-update.mjs --task <taskId> --step <stepId> --status done --result "完成"
-node scripts/progress-update.mjs --task <taskId> --step <stepId> --status blocked --error "原因" --error-count 1
+node scripts/progress.mjs heartbeat --task <taskId> --run <runId> --step <stepId> --agent <代理名> --phase "阶段" --status running
+node scripts/progress.mjs heartbeat --task <taskId> --run <runId> --status done --progress "完成"
+node scripts/progress.mjs heartbeat --task <taskId> --run <runId> --status blocked --error "原因" --error-count 1
 ```
 
-只写 `status` / `note` / `result` / `history`，不写 `startedAt`、`doneAt`、`estimateMin`；最后一步 done 自动把任务收尾为 `completed`，时间由 monitor 服务端观察。
+- 心跳只写 runs 文件，不改 tasks 文件；未传字段保留。
+- 台账更新只写 `status` / `note` / `result` / `history` / `agent` / `parent`，不写 `startedAt`、`doneAt`、`updatedAt`、`createdAt`、`estimateMin` 或任何 `time` 字段；最后一步 done 自动把任务收尾为 `completed`，时间由 monitor 服务端观察文件 mtime。
+- 旧脚本 `progress-update.mjs` 仅保留给 Harness hook 与兼容调用，新流程不再直接使用。
 
 ### 2.4 手动终止
 
@@ -113,7 +121,7 @@ node scripts/progress-update.mjs --task <taskId> --step <stepId> --status blocke
 | 时机 | 机制 | 行为 |
 |---|---|---|
 | 结束回复前（自检） | `progress.mjs guard` | 任务未收尾/有未完成步骤时退出码 2 并输出 `[进度提醒]` 与下一步命令；已完成/已终止/无当前任务时退出码 0 |
-| 长命令退出后（自动） | `run-with-progress.mjs` | 写完 `done`/`blocked` 后自动跑 `progress.mjs guard --task <taskId> --soft` 打印 `[进度提醒]`，不改变包装命令退出码 |
+| 长命令退出后（自动） | `progress.mjs run`（兼容壳 `run-with-progress.mjs`） | 写完 `done`/`blocked` 后自动跑 `progress.mjs guard --task <taskId> --soft` 打印 `[进度提醒]`，不改变包装命令退出码 |
 | 提交/推送时（拦截） | `.githooks/pre-commit`、`pre-push` | 跑 `progress.mjs guard --hook --quiet-ok`，当前进度任务未收尾时以退出码 2 阻止提交/推送并提示更新进度 |
 | 监控端查询 | `GET /api/reminders` | 返回当前任务的进度提醒（见下） |
 
@@ -139,6 +147,16 @@ node scripts/progress.mjs guard [--task <taskId>] [--json] [--soft]
 
 - AI 结束回复前必须运行 `progress.mjs guard`；退出码 2 时先按提示补更新进度（`step <id> done`，或明确无法继续时 `finish --status waiting|error --note "原因"`），再结束回复。
 - `guard` 只是防漏提醒，不代替真实验收：任务能否标 `completed` 仍以第 3 节约束为准。
+
+### 2.6 时间与连接语义
+
+- **台账更新**：`tasks/<taskId>.json` 的文件 mtime 表示台账最近一次被 `step` / `add-step` / `finish` 等更新的时间。
+- **最后活动**：`runs/<taskId>/<runId>.json` 心跳文件的 mtime 表示该代理最近一次心跳的时间；归一化后 `lastActivityAt = max(任务文件 mtime, 全部 runs 心跳 mtime)`，用于界面展示、排序与 45 秒无活动（staleCount）判定。noProgress/stalled 的分级兜底由任务文件 mtime 与活跃心跳（status 非 done/completed/blocked/error/cancelled）的最大值决定，已结束心跳不续命；心跳老化后再次写入活跃心跳即自动恢复 running 与 `noProgress=false`。
+- **不写时间字段**：模型与 CLI 都不写 `startedAt` / `doneAt` / `updatedAt` / `createdAt` / `time` / `estimateMin`；时间由 monitor 观察文件 mtime 与 `observations.json` 推导。
+- **手机端连接口径**：
+  - “已连接 · 最近在线 X” 表示本机到云端的推送心跳（`lastSeenAt`）新鲜；
+  - “数据最后变化于 X” 表示任务快照内容最后一次变化（`syncedAt`）；
+  - 旧 `syncedAt` 但心跳正常时，只显示“数据最后变化于 …前” + “已连接 · 最近在线 刚刚”，不把旧 `syncedAt` 误当成连接状态；文档与页面不得使用“数据同步于”这一表述。
 
 ## 3. 对验收的约束
 

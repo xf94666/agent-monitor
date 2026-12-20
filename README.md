@@ -76,7 +76,9 @@ node scripts/install-git-hooks.mjs
 
 - `pre-commit`：扫描暂存区公网 IP、私钥、常见 token 与 `server.txt`，命中即拒绝提交。
 - `pre-push`：扫描已跟踪文件并运行 `tests/sensitive-scan-test.mjs`。
-- 自动进度：`scripts/progress-update.mjs`（Harness hook / 包装脚本调用），`scripts/run-with-progress.mjs` 可在无 Harness hook 时包装 CLI 命令，自动写 `doing → done/blocked` 心跳。
+- 统一进度入口：`scripts/progress.mjs`（`start` / `step --agent` / `add-step --parent --agent` / `heartbeat --run --step --agent --phase [--status]` / `run -- <命令>` / `finish` / `current` / `guard`）；AI 不手写 `tasks/`、`runs/` 下的 JSON。`scripts/progress-update.mjs`、`scripts/run-with-progress.mjs` 仅保留兼容（Harness hook / 旧脚本转发壳）；长命令用 `progress.mjs run` 包装，自动写 `doing → done/blocked` 心跳。
+- 时间语义：任务文件 mtime = 台账更新；runs 心跳 mtime = 最后活动（`lastActivityAt = max(任务文件 mtime, 全部 runs 心跳 mtime)`，用于展示/排序/45 秒无活动判定）；noProgress/stalled 由任务文件 mtime 与活跃心跳（非 done/completed/blocked/error/cancelled）续命；模型不写任何时间字段与 `estimateMin`。
+- 手机端：“已连接 · 最近在线 X” 表示本机推送心跳（`lastSeenAt`）；“数据最后变化于 X” 表示快照内容最后变化（`syncedAt`）。
 - 说明与限制见 `docs/hooks-and-progress.md`。
 
 ## 测试
@@ -84,7 +86,9 @@ node scripts/install-git-hooks.mjs
 ```powershell
 node tests/cloud-sync-test.mjs        # 云端中转全部接口自检（本地假账号中心 + 真实 cloud.mjs 子进程）
 node tests/sensitive-scan-test.mjs    # 敏感信息扫描器自检（公网 IP/私钥/token/server.txt）
-node tests/progress-update-test.mjs   # 自动进度写入与命令包装自检
+node tests/progress-update-test.mjs   # 自动进度写入与命令包装自检（兼容壳）
+node tests/progress-unified-cli-test.mjs  # 统一 CLI：步骤/子步骤/心跳/run 包装自检
+node tests/multi-agent-display-test.mjs    # 多代理、心跳老化与恢复、桌面/手机展示自检
 node tests/time-consistency-test.mjs  # 桌面看板时间口径自检
 node --check monitor.mjs; node --check cloud.mjs
 ```
