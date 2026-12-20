@@ -417,11 +417,21 @@
   .me-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .me-row-title { font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--title); }
   .me-row-sub { font-size: 12.5px; line-height: 1.35; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* 检查更新结果可能较长（如网页版提示），允许完整换行显示 */
+  #updateStatus { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
   .me-chevron { width: 18px; height: 18px; flex: none; color: var(--faint); }
   .me-row.danger .me-row-title { color: var(--red); }
   .me-row.danger .me-row-icon { background: var(--red-soft); color: var(--red); }
   .me-row.danger .me-chevron { color: var(--red); opacity: .55; }
   .me-foot { margin: 4px 0 0; text-align: center; font-size: 12px; line-height: 1.5; color: var(--faint); }
+  /* 全局轻提示：浮于底部导航之上，不拦截点击，不产生横向溢出 */
+  .app-toast {
+    position: fixed; left: 12px; right: 12px; bottom: calc(88px + env(safe-area-inset-bottom));
+    z-index: 50; margin: 0 auto; width: fit-content; max-width: calc(100vw - 24px);
+    padding: 11px 16px; border-radius: 14px; background: rgba(21, 34, 48, .92); color: #fff;
+    font-size: 13.5px; line-height: 1.45; text-align: center; pointer-events: none;
+    box-shadow: 0 10px 26px rgba(17, 24, 39, .22); overflow-wrap: anywhere; word-break: break-word;
+  }
   .tabbar {
     position: relative; flex: none; z-index: 2;
     display: flex; gap: 8px; padding: 4px 16px 6px;
@@ -796,6 +806,8 @@
   </nav>
 </div>
 
+<div id="appToast" class="app-toast" role="status" aria-live="polite" hidden></div>
+
 <script>
 (function () {
   'use strict';
@@ -834,6 +846,9 @@
   var confirmTermId = '';
   var terminatingId = '';
   var terminateError = '';
+  var updateChecking = false;
+  var updateCheckTimer = null;
+  var toastTimer = null;
   var failCount = 0;
   var clockOffsetMs = 0;
   function syncClock(j) {
@@ -2389,13 +2404,25 @@
     });
   }
 
+  function showToast(msg, ms) {
+    var el = $('appToast');
+    if (!el) return;
+    el.textContent = String(msg == null ? '' : msg);
+    el.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    var delay = Number(ms);
+    if (!Number.isFinite(delay) || delay <= 0) delay = 2600;
+    toastTimer = setTimeout(function () { el.hidden = true; toastTimer = null; }, delay);
+  }
+
   function openServerConfig() {
     var h = window.AndroidHost || null;
     if (h && typeof h.reconfigure === 'function') {
       try { h.reconfigure(); } catch (e) {}
       return;
     }
-    showLogin('当前环境请在服务器配置中管理服务器');
+    // 无 bridge：仅轻提示，不跳登录页、不清 token、不切换当前视图
+    showToast('请在 Android App 的「服务器配置」中管理服务器');
   }
 
   function stopPoll() {
@@ -2477,34 +2504,100 @@
     Promise.resolve(refresh(true)).then(reset, reset);
   });
   var AUTO_UPDATE_KEY = 'agent_monitor_auto_update_v1';
-  function isAutoUpdateOn() {
+  function readAutoUpdateFromBridge() {
+    var h = window.AndroidHost || null;
+    if (h && typeof h.isAutoUpdateEnabled === 'function') {
+      try {
+        var v = h.isAutoUpdateEnabled();
+        if (typeof v === 'boolean') return v;
+      } catch (e) {}
+    }
+    return null;
+  }
+  function readAutoUpdateLocal() {
     try {
       var v = localStorage.getItem(AUTO_UPDATE_KEY);
       return v == null ? true : v === '1';
     } catch (e) { return true; }
   }
-  function renderAutoUpdate() {
+  function persistAutoUpdate(on) {
+    try { localStorage.setItem(AUTO_UPDATE_KEY, on ? '1' : '0'); } catch (e) {}
+  }
+  function renderAutoUpdate(syncFromBridge) {
+    // 初始化（syncFromBridge）：bridge 返回布尔值时以其为准并同步写 localStorage；
+    // 点击后以本地持久化值为准刷新开关。
+    var on;
+    if (syncFromBridge) {
+      var b = readAutoUpdateFromBridge();
+      on = b == null ? readAutoUpdateLocal() : b;
+      persistAutoUpdate(on);
+    } else {
+      on = readAutoUpdateLocal();
+    }
     var sw = $('autoUpdateToggle');
-    if (sw && sw.setAttribute) sw.setAttribute('aria-checked', isAutoUpdateOn() ? 'true' : 'false');
+    if (sw && sw.setAttribute) sw.setAttribute('aria-checked', on ? 'true' : 'false');
   }
   var autoUpdateToggle = $('autoUpdateToggle');
   if (autoUpdateToggle) autoUpdateToggle.addEventListener('click', function () {
-    var next = !isAutoUpdateOn();
-    try { localStorage.setItem(AUTO_UPDATE_KEY, next ? '1' : '0'); } catch (e) {}
-    renderAutoUpdate();
+    var next = !readAutoUpdateLocal();
+    persistAutoUpdate(next);
+    renderAutoUpdate(false);
     var h = window.AndroidHost || null;
     if (h && typeof h.setAutoUpdate === 'function') {
       try { h.setAutoUpdate(!!next); } catch (e) {}
     }
   });
-  var checkUpdateBtn = $('checkUpdateBtn');
-  if (checkUpdateBtn) checkUpdateBtn.addEventListener('click', function () {
-    var h = window.AndroidHost || null;
-    if (h && typeof h.checkUpdate === 'function') {
-      try { h.checkUpdate(); } catch (e) {}
+
+  function finishUpdateCheck(res) {
+    updateChecking = false;
+    if (updateCheckTimer) { clearTimeout(updateCheckTimer); updateCheckTimer = null; }
+    var status = (res && res.status) || 'error';
+    var message = (res && res.message) || '检查更新失败，请稍后重试';
+    var statusEl = $('updateStatus');
+    if (statusEl) {
+      statusEl.textContent = message;
+      statusEl.dataset.state = status;
     }
-  });
-  renderAutoUpdate();
+    var btn = $('checkUpdateBtn');
+    if (btn) {
+      btn.disabled = false;
+      btn.dataset.state = status;
+    }
+  }
+  // 全局回调：Android 桥接检查更新完成后注入调用
+  window.__agentMonitorOnUpdateCheck = finishUpdateCheck;
+  function triggerCheckUpdate() {
+    var btn = $('checkUpdateBtn');
+    if (updateChecking || (btn && btn.disabled)) return;
+    var statusEl = $('updateStatus');
+    var h = window.AndroidHost || null;
+    if (statusEl) { statusEl.textContent = '正在检查更新…'; statusEl.dataset.state = 'checking'; }
+    if (h && typeof h.checkUpdate === 'function') {
+      updateChecking = true;
+      if (btn) btn.dataset.state = 'checking';
+      try { h.checkUpdate(); } catch (e) {
+        finishUpdateCheck({ status: 'error', message: '检查更新失败，请稍后重试' });
+        return;
+      }
+      if (updateCheckTimer) clearTimeout(updateCheckTimer);
+      updateCheckTimer = null;
+      // 桥接可能同步回调（finishUpdateCheck 已复位 updateChecking），仅在仍在等待时启动超时兜底
+      if (updateChecking) {
+        updateCheckTimer = setTimeout(function () {
+          finishUpdateCheck({ status: 'error', message: '检查超时，请稍后重试' });
+        }, 5000);
+      }
+    } else {
+      // 无 bridge：网页版立即给出提示，不进入无限 checking、不静默
+      if (statusEl) {
+        statusEl.textContent = '当前为网页版，请在 Android App 中检查更新';
+        statusEl.dataset.state = 'unavailable';
+      }
+    }
+  }
+  var checkUpdateBtn = $('checkUpdateBtn');
+  if (checkUpdateBtn) checkUpdateBtn.addEventListener('click', triggerCheckUpdate);
+  renderAutoUpdate(true);
   var tabProgressBtn = $('tabProgress');
   if (tabProgressBtn) tabProgressBtn.addEventListener('click', function () { showAppTab('progress'); });
   var tabMeBtn = $('tabMe');
@@ -2717,7 +2810,10 @@
     retryFlow: retryFlow,
     enterApp: enterApp,
     readOauthPending: readOauthPending,
-    openServerConfig: openServerConfig
+    openServerConfig: openServerConfig,
+    showToast: showToast,
+    triggerCheckUpdate: triggerCheckUpdate,
+    onUpdateCheckResult: finishUpdateCheck
   };
 
   var cb = parseCallbackUrl();
