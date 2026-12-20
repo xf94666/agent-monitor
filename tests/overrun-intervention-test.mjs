@@ -91,7 +91,7 @@ const oldDate = new Date(Date.now() - 4 * MIN);
 fs.utimesSync(taskFile, oldDate, oldDate);
 const port = 19341;
 const srv = spawn(process.execPath, [path.join(ROOT, 'monitor.mjs')], {
-  env: { ...process.env, QB_AGENT_MONITOR_DIR: tmp, QB_MONITOR_PORT: String(port) },
+  env: { ...process.env, QB_AGENT_MONITOR_DIR: tmp, QB_MONITOR_PORT: String(port), QB_MONITOR_STALL_MS: String(10 * MIN) },
   stdio: 'ignore',
 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -105,21 +105,30 @@ try {
   for (let i = 0; i < 60; i++) { try { await getTask(); ready = true; break; } catch {} await sleep(150); }
   check('监控服务已启动（临时数据目录）', ready);
   let t = await getTask();
-  check('4 分钟无更新且无 runs 心跳 → 已中断 (stalled)', t && t.status === 'stalled' && t.stalled === true, t && t.status);
+  check('4 分钟无更新且无 runs 心跳 → 长时间无进展，不直接判已中断', t && t.status === 'running' && t.stalled === false && t.noProgress === true, JSON.stringify({ status: t && t.status, stalled: t && t.stalled, noProgress: t && t.noProgress }));
 
   const hbFile = path.join(runsDir, 'exec-a.json');
   fs.writeFileSync(hbFile, JSON.stringify({ taskId: 'task-stall', runId: 'exec-a', status: 'running', phase: '长步骤' }));
   t = await getTask();
-  check('有活跃 running 心跳 → 不判已中断，保持 running', t && t.status === 'running' && t.stalled === false, t && t.status);
+  check('有活跃 running 心跳 → 保持 running 且无长时间无进展提示', t && t.status === 'running' && t.stalled === false && t.noProgress === false, JSON.stringify({ status: t && t.status, noProgress: t && t.noProgress }));
 
   fs.utimesSync(hbFile, oldDate, oldDate);
   t = await getTask();
-  check('running 心跳也过期 4 分钟 → 已中断', t && t.status === 'stalled', t && t.status);
+  check('running 心跳也过期 4 分钟 → 长时间无进展但仍保持 running', t && t.status === 'running' && t.stalled === false && t.noProgress === true, JSON.stringify({ status: t && t.status, noProgress: t && t.noProgress }));
 
   fs.utimesSync(hbFile, new Date(), new Date());
   fs.writeFileSync(hbFile, JSON.stringify({ taskId: 'task-stall', runId: 'exec-a', status: 'done', phase: '完成' }));
   t = await getTask();
-  check('已结束 (done) 心跳不续命 → 已中断', t && t.status === 'stalled', t && t.status);
+  check('已结束 (done) 心跳不续命 → 仍只提示长时间无进展', t && t.status === 'running' && t.stalled === false && t.noProgress === true, JSON.stringify({ status: t && t.status, noProgress: t && t.noProgress }));
+
+  const veryOld = new Date(Date.now() - 11 * MIN);
+  fs.utimesSync(taskFile, veryOld, veryOld);
+  t = await getTask();
+  check('超过 10 分钟无更新且无活跃心跳 → 兜底判已中断 (stalled)', t && t.status === 'stalled' && t.stalled === true, JSON.stringify({ status: t && t.status, stalled: t && t.stalled }));
+
+  fs.utimesSync(taskFile, new Date(), new Date());
+  t = await getTask();
+  check('任务重新写入后自动恢复 running 且无无进展提示', t && t.status === 'running' && t.stalled === false && t.noProgress === false, JSON.stringify({ status: t && t.status, noProgress: t && t.noProgress }));
 } finally {
   try { srv.kill(); } catch {}
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}

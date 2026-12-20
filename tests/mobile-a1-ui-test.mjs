@@ -132,7 +132,15 @@ async function shootFull(cdp, name) {
 }
 
 async function reachability(cdp, label) {
-  const m = JSON.parse(await evalJs(cdp, 'JSON.stringify({sh: document.documentElement.scrollHeight, ch: window.innerHeight, lastBottom: Math.round(document.getElementById("list").getBoundingClientRect().bottom)})'));
+  // 新布局使用 #appView 固定视口高度、#progressView 内部滚动；按实际滚动容器测量可达性与卡片底部。
+  const m = JSON.parse(await evalJs(cdp, `JSON.stringify((() => {
+    const sc = document.getElementById("progressView") || document.scrollingElement || document.documentElement;
+    const list = document.getElementById("list");
+    const scRect = sc.getBoundingClientRect();
+    const listRect = list.getBoundingClientRect();
+    const lastBottom = Math.round(listRect.bottom - scRect.top + sc.scrollTop);
+    return { sh: sc.scrollHeight, ch: sc.clientHeight, lastBottom, scrollTop: sc.scrollTop };
+  })())`));
   check(`${label} 页面可滚动到底部`, m.sh >= m.ch - 1, JSON.stringify(m));
   check(`${label} 最后一张任务卡底部在文档内`, m.lastBottom > 0 && m.lastBottom <= m.sh + 2, JSON.stringify(m));
   return m;
@@ -143,8 +151,8 @@ async function main() {
   await new Promise((resolve) => server.listen(PORT, '127.0.0.1', resolve));
   console.log(`stub 服务已启动: http://127.0.0.1:${PORT}/`);
 
-  const profileDir = path.join(EVID, 'profile-cdp');
-  fs.rmSync(profileDir, { recursive: true, force: true });
+  // 每次运行使用独立临时 profile，避免 Windows 上 Chrome 子进程短暂占用旧目录导致清理 EBUSY。
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'am-a1-chrome-'));
   const chrome = spawn(CHROME, [
     '--headless=new',
     `--remote-debugging-port=${CDP_PORT}`,
@@ -264,8 +272,28 @@ async function main() {
     check('10 管理服务器按钮可用', await evalJs(cdp, 'document.getElementById("btn-server-switch") !== null && !document.getElementById("btn-server-switch").disabled'));
     await shoot(cdp, '10-tasks-empty.png');
 
-    // ---- 通用布局/资源断言（空态与首页各查一次） ----
-    for (const [label, sel] of [['08', '[data-role="task-card"]'], ['10', '[data-role="empty-card"]']]) {
+    // ---- 11 我的页（A1 清爽） ----
+    await evalJs(cdp, 'document.getElementById("tabMe").click(); "ok"');
+    await wait(250);
+    check('11 我的页可见、进度页隐藏', await evalJs(cdp, 'document.getElementById("meView").hidden === false && document.getElementById("progressView").hidden === true'));
+    check('11 我的页展示当前账号 demo-1024', await evalJs(cdp, 'document.getElementById("meName").innerText === "demo-1024" && document.getElementById("meAvatar").innerText === "D"'));
+    check('11 我的页含服务器配置/切换账号/退出登录', await evalJs(cdp, '["meConfigBtn","switchAccountBtn","logoutBtn"].every(id => { const el = document.getElementById(id); return el && el.offsetParent !== null && el.innerText.trim().length > 0; })'));
+    check('11 底部导航「我的」为选中态', await evalJs(cdp, 'document.getElementById("tabMe").classList.contains("active") && document.getElementById("tabMe").getAttribute("aria-selected") === "true"'));
+    check('12 我的页含自动更新开关与检查更新入口', await evalJs(cdp, 'document.getElementById("autoUpdateToggle").getAttribute("aria-checked") === "true" && document.getElementById("checkUpdateBtn").offsetParent !== null && document.body.innerText.includes("自动更新") && document.body.innerText.includes("当前版本 0.0.4")'));
+    await evalJs(cdp, 'document.getElementById("autoUpdateToggle").click(); "ok"');
+    check('12 自动更新开关可切换为关闭', await evalJs(cdp, 'document.getElementById("autoUpdateToggle").getAttribute("aria-checked") === "false" && localStorage.getItem("agent_monitor_auto_update_v1") === "0"'));
+    await evalJs(cdp, 'document.getElementById("autoUpdateToggle").click(); "ok"');
+    check('12 自动更新开关可恢复开启', await evalJs(cdp, 'document.getElementById("autoUpdateToggle").getAttribute("aria-checked") === "true" && localStorage.getItem("agent_monitor_auto_update_v1") === "1"'));
+    await shoot(cdp, '11-me-page.png');
+    await shoot(cdp, '12-me-auto-update.png');
+    await evalJs(cdp, 'document.getElementById("tabProgress").click(); "ok"');
+    await wait(150);
+    check('11 点「进度」可返回监控页', await evalJs(cdp, 'document.getElementById("progressView").hidden === false && document.getElementById("meView").hidden === true && document.getElementById("tabProgress").classList.contains("active")'));
+    await evalJs(cdp, 'document.getElementById("tabMe").click(); "ok"');
+    await wait(150);
+
+    // ---- 通用布局/资源断言（首页/空态/我的页各查一次） ----
+    for (const [label, sel] of [['08', '[data-role="task-card"]'], ['10', '[data-role="empty-card"]'], ['11', '[data-role="me-card"]']]) {
       const metrics = await evalJs(cdp, 'JSON.stringify({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, iw: window.innerWidth, ih: window.innerHeight})');
       const m = JSON.parse(metrics);
       check(`${label} 视口 390×844`, m.iw === 390 && m.ih === 844, JSON.stringify(m));
@@ -280,11 +308,19 @@ async function main() {
     check('文案中无真实 IP/域名', !/\b\d{1,3}(\.\d{1,3}){3}\b/.test(bodyText) && !/(https?:\/\/)/.test(bodyText));
   } finally {
     if (cdp) { try { await cdp('Page.navigate', { url: 'about:blank' }); } catch (e) {} }
-    chrome.kill();
+    try { chrome.kill(); } catch (e) {}
+    if (chrome.exitCode === null) {
+      await new Promise((resolve) => {
+        const t = setTimeout(resolve, 2000);
+        chrome.once('exit', () => { clearTimeout(t); resolve(); });
+      });
+    }
     chromeDone = true;
-    await wait(300);
+    await wait(200);
     server.close();
-    fs.rmSync(profileDir, { recursive: true, force: true });
+    for (let i = 0; i < 10; i++) {
+      try { fs.rmSync(profileDir, { recursive: true, force: true }); break; } catch (e) { await wait(200); }
+    }
   }
 
   console.log(`\nUI 验收汇总：PASS ${pass} / FAIL ${fail}`);

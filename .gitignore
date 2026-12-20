@@ -9,6 +9,8 @@ heartbeat.json
 *.png
 *.tmp
 push.json
+.current-task.json
+terminated.json
 .local/
 android/.build/
 runs/

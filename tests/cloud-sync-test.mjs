@@ -190,6 +190,32 @@ async function main() {
       assert.equal(saved.snapshot.tasks[0].title, '手机端在线版');
     });
 
+    await test('heartbeat：密钥校验、200 不写 state.json、health 更新 lastSeenAt', async () => {
+      const stFile = path.join(tmpDir, 'state.json');
+      const beforeStat = fs.statSync(stFile);
+      const beforeBuf = fs.readFileSync(stFile);
+      const noKey = await fetch(base + '/api/v1/heartbeat', { method: 'POST' });
+      assert.equal(noKey.status, 401);
+      const wrong = await fetch(base + '/api/v1/heartbeat', { method: 'POST', headers: { 'X-Monitor-Key': 'wrong' } });
+      assert.equal(wrong.status, 401);
+      const get = await fetch(base + '/api/v1/heartbeat');
+      assert.equal(get.status, 405);
+      const hb = await fetch(base + '/api/v1/heartbeat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip', 'X-Monitor-Key': KEY },
+        body: gz({ sourceName: 'pc-test' }),
+      });
+      assert.equal(hb.status, 200);
+      const j = await hb.json();
+      assert.equal(j.ok, true);
+      assert.ok(j.receivedAt > 0);
+      const afterStat = fs.statSync(stFile);
+      assert.equal(afterStat.mtimeMs, beforeStat.mtimeMs, '心跳不应重写 state.json');
+      assert.deepEqual(fs.readFileSync(stFile), beforeBuf, 'state.json 内容不应变化');
+      const h = await (await fetch(base + '/api/v1/health')).json();
+      assert.ok(h.lastSeenAt >= j.receivedAt, 'health 应反映最后在线时间');
+    });
+
     await test('ingest：也支持未压缩 JSON 与 Authorization Bearer 密钥', async () => {
       const r = await fetch(base + '/api/v1/ingest', {
         method: 'POST',
