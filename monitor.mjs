@@ -37,7 +37,7 @@ const APP_ID = 'agent-progress-monitor';
 const START_PORT = Number(process.env.QB_MONITOR_PORT || 18741);
 const ACTIVE = new Set(['planning', 'running', 'waiting', 'completing']);
 const AUTO_CLOSE_MS = 2 * 60 * 1000;
-const STALL_MS = 3 * 60 * 1000; // 3 分钟无台账更新且无活跃 runs 心跳才判“已中断”（仅面板兜底，不替代监督者）
+const STALL_MS = 3 * 60 * 1000; // 3 分钟无台账更新且无活跃 runs 心跳才判“已中断”（面板兜底）
 const STATUSES = new Set([...ACTIVE, 'completed', 'error']);
 
 // ---- 服务端观察台账（observations.json）：时间戳全部由服务端记录，不信任模型写的 HH:mm ----
@@ -576,7 +576,7 @@ function activeMsFromSteps(steps, createdAt, refMs, endMs) {
   return Math.max(0, total);
 }
 
-// 读取 runs/<taskId>/*.json 中仍在 running 的执行/监督/测试心跳的最新 mtime，
+// 读取 runs/<taskId>/*.json 中仍在 running 的执行/测试心跳的最新 mtime，
 // 让长步骤在心跳持续刷新时不会被“已中断”兜底误判；done/completed/blocked 的心跳不再续命。
 function latestActiveRunMtime(taskId) {
   try {
@@ -1034,6 +1034,7 @@ function launchBrowser(browserPath, url) {
     fs.mkdirSync(PROFILE_DIR, { recursive: true });
     const browser = spawn(browserPath, [
       '--user-data-dir=' + PROFILE_DIR,
+      '--no-proxy-server',
       '--no-first-run', '--no-default-browser-check',
       '--disable-translate', '--disable-features=Translate,msEdgeTranslate',
       '--window-size=980,920',
