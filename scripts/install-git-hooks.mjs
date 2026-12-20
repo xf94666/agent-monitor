@@ -20,4 +20,4 @@ for (const h of hooks) {
 execFileSync('git', ['-C', ROOT, 'config', 'core.hooksPath', '.githooks'], { stdio: 'inherit' });
 const configured = execFileSync('git', ['-C', ROOT, 'config', '--get', 'core.hooksPath'], { encoding: 'utf8' }).trim();
 console.log(`Git hooks 已启用：core.hooksPath=${configured}`);
-console.log('提交前自动扫描暂存区；推送前扫描已跟踪文件并运行扫描器自检。');
+console.log('提交前自动扫描暂存区并校验 worktree；推送前扫描已跟踪文件、运行扫描器自检并再次校验 worktree。');

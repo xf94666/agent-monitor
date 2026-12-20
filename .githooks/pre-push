@@ -9,3 +9,4 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 node scripts/check-sensitive.mjs --tracked
 node tests/sensitive-scan-test.mjs
+node scripts/git-worktree-guard.mjs --mode=pre-push
