@@ -1,0 +1,11 @@
+#!/bin/sh
+# 推送前再检查已跟踪文件，并跑一次扫描器自检，防止 --no-verify 绕过或规则失效。
+set -eu
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-push: 未找到 node，无法执行推送前检查" >&2
+  exit 1
+fi
+node scripts/check-sensitive.mjs --tracked
+node tests/sensitive-scan-test.mjs

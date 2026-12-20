@@ -1,0 +1,10 @@
+#!/bin/sh
+# 提交前检查暂存区：发现公网 IP、私钥、token 或 server.txt 时阻止提交。
+set -eu
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-commit: 未找到 node，无法执行敏感信息检查" >&2
+  exit 1
+fi
+node scripts/check-sensitive.mjs --staged

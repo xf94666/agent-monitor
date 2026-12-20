@@ -15,4 +15,6 @@
 - 运行数据不入库：`tasks/`、`tmp/`、`profile/`、`previews/`、`observations.json`、`heartbeat.json`、`*.log`、`*.png` 已由 `.gitignore` 忽略。
 - 服务入口：`node monitor.mjs`，默认端口 `18741`；窗口启动/聚焦见 `launch-monitor.vbs`、`focus-monitor.ps1`、`打开进度窗口.cmd`。
 - 改界面必须同时做代码测试和真实界面验收：真实浏览器/真实窗口截图核对布局、文案、颜色与状态，无头截图只能辅助。
+- 首次使用或换机器后执行 `node scripts/install-git-hooks.mjs` 启用 `.githooks`；`pre-commit` 自动扫描暂存区敏感信息，`pre-push` 再扫描并跑扫描器自检，禁止用 `--no-verify` 绕过。
+- 自动写进度用 `scripts/progress-update.mjs`（Harness hook / 包装脚本调用）；时间由 monitor 观察，不写时间字段与 `estimateMin`。详见 `docs/hooks-and-progress.md`。
 - 提交前确认 `git status` 与 `git diff`，提交信息说明改了什么；保持工作区干净。

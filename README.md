@@ -11,6 +11,9 @@
 | `cloud.mjs` | 云端中转服务（默认 `127.0.0.1:18732`，由 Caddy 反代 `/monitor/*`）：接收本机推送的快照、校验统一账号 token 后返回状态、代理登录/登出/改密到 auth-center、托管 `mobile.html`。 |
 | `mobile.html` | 手机端页面：统一账号登录 → 任务卡片列表，2 秒自动刷新，token 失效自动回登录页。 |
 | `estimate.mjs` | 时间口径与进度估算逻辑。 |
+| `scripts/` | 敏感信息扫描、Git hooks 安装、自动进度写入与命令包装。 |
+| `.githooks/` | `pre-commit` / `pre-push` 质量钩子（不依赖 Harness）。 |
+| `docs/hooks-and-progress.md` | 钩子与自动进度说明。 |
 | `android/` | Android WebView 套壳工程（包名 `com.agentmonitor.app`，内置服务器证书；首次启动由用户输入并保存服务器地址，仅 https）。 |
 | `tests/` | 自检测试。 |
 
@@ -63,10 +66,25 @@ pwsh -NoProfile -File android\build.ps1
 产物 `android\dist\agent-monitor.apk`（包名 `com.agentmonitor.app`），构建产物不入库，仅通过 GitHub Releases 附件发布；签名 keystore 在 `.local\`（不入库），脚本不生成新密钥。服务器地址由 App 首次启动时用户输入并保存在本机，不内置；内置固定证书 `android\server-cert.cer`，失败时展示 `android\assets\offline.html`（可重新配置服务器）。
 本地验收留档：`tmp\shots\`（`01-login-390x844.png`、`02-login-error-390x844.png`、`03-tasks-390x844.png`、`04-tasks-refresh-390x844.png`、`05-expired-390x844.png`）与 `tmp\mobile-shots-result.json`，对应脚本 `tmp\mobile-shots.mjs`（Chrome 无头 + CDP，390x844 手机视口）。
 
+## 钩子与自动进度
+
+首次 clone 或换机器后启用 Git hooks（不依赖 Harness）：
+
+```powershell
+node scripts/install-git-hooks.mjs
+```
+
+- `pre-commit`：扫描暂存区公网 IP、私钥、常见 token 与 `server.txt`，命中即拒绝提交。
+- `pre-push`：扫描已跟踪文件并运行 `tests/sensitive-scan-test.mjs`。
+- 自动进度：`scripts/progress-update.mjs`（Harness hook / 包装脚本调用），`scripts/run-with-progress.mjs` 可在无 Harness hook 时包装 CLI 命令，自动写 `doing → done/blocked` 心跳。
+- 说明与限制见 `docs/hooks-and-progress.md`。
+
 ## 测试
 
 ```powershell
 node tests/cloud-sync-test.mjs        # 云端中转全部接口自检（本地假账号中心 + 真实 cloud.mjs 子进程）
+node tests/sensitive-scan-test.mjs    # 敏感信息扫描器自检（公网 IP/私钥/token/server.txt）
+node tests/progress-update-test.mjs   # 自动进度写入与命令包装自检
 node tests/time-consistency-test.mjs  # 桌面看板时间口径自检
 node --check monitor.mjs; node --check cloud.mjs
 ```
