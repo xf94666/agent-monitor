@@ -2,78 +2,132 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent 进度</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>连接异常 · 离线重配</title>
 <style>
+  :root {
+    --bg: #F2F4F7;
+    --card: #FFFFFF;
+    --title: #111827;
+    --muted: #6B7280;
+    --faint: #9CA3AF;
+    --blue: #0A84FF;
+    --red: #E5484D;
+    --red-bg: #FFF0F0;
+    --line: #EEF1F4;
+    --field-bg: #F9FAFB;
+  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { min-height: 100%; }
+  html, body { background: var(--bg); }
   body {
-    background: #F2F4F7;
-    color: #11181C;
-    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 10vh 20px 24px;
+    width: 100%; min-height: 100vh;
+    padding: 18px 16px 20px;
+    color: var(--title);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", "PingFang SC",
+      "Microsoft YaHei", sans-serif;
+    display: flex; flex-direction: column;
+    -webkit-font-smoothing: antialiased;
   }
-  .card {
-    width: 100%;
-    max-width: 420px;
-    background: #FFFFFF;
-    border-radius: 22px;
-    padding: 32px 28px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
+  .header { margin-bottom: 14px; }
+  .header h1 {
+    font-size: 28px; font-weight: 700; line-height: 1.2;
+    letter-spacing: -0.01em; color: var(--title);
   }
-  .icon {
-    width: 64px;
-    height: 64px;
-    border-radius: 18px;
-    background: #FDECEC;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 22px;
+  .status-line {
+    display: flex; align-items: center; gap: 7px;
+    margin-top: 10px; font-size: 13px; line-height: 1.4; color: var(--muted);
   }
-  .icon svg { width: 32px; height: 32px; }
-  h1 { font-size: 24px; font-weight: 700; color: #11181C; margin-bottom: 12px; }
-  .desc { font-size: 15px; color: #5A6B7B; margin-bottom: 8px; }
-  .hint { font-size: 13px; color: #8A9AAB; margin-bottom: 24px; }
-  .actions { width: 100%; display: flex; flex-direction: column; gap: 12px; }
-  button {
-    width: 100%;
-    min-height: 52px;
-    border-radius: 14px;
-    font-size: 16px;
-    font-weight: 600;
-    border: 1px solid transparent;
-    cursor: pointer;
+  .status-line .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--red); box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.15);
   }
-  button.primary { background: #0A84FF; border-color: #0A84FF; color: #FFFFFF; }
-  button.secondary { background: #FFFFFF; border-color: #D9DEE5; color: #1B2733; }
-  .footer { margin-top: 24px; font-size: 13px; color: #5A6B7B; text-align: center; }
+  .error-card {
+    background: var(--card); border-radius: 22px;
+    box-shadow: 0 8px 24px rgba(17, 24, 39, 0.06);
+    padding: 30px 24px 24px;
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+  }
+  .icon-chip {
+    width: 64px; height: 64px; border-radius: 18px;
+    background: var(--red-bg);
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 20px;
+  }
+  .icon-chip svg { width: 30px; height: 30px; }
+  .error-title { font-size: 22px; font-weight: 700; line-height: 1.25; color: var(--title); }
+  .error-desc {
+    font-size: 14px; line-height: 1.55; color: var(--muted); margin-top: 12px;
+  }
+  .info-box {
+    width: 100%; margin-top: 18px;
+    background: var(--field-bg); border: 1px solid var(--line); border-radius: 14px;
+    padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .info-row {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 13px; line-height: 1.4;
+  }
+  .info-row .k { color: var(--muted); }
+  .info-row .v { font-weight: 600; color: var(--title); }
+  .actions { width: 100%; margin-top: 24px; display: flex; flex-direction: column; gap: 12px; }
+  .primary-btn {
+    width: 100%; height: 52px; border: 0; border-radius: 14px;
+    background: var(--blue); color: #FFFFFF;
+    font-size: 16px; font-weight: 600; font-family: inherit;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .secondary-btn {
+    width: 100%; height: 48px; border: 1.5px solid var(--blue); border-radius: 14px;
+    background: #FFFFFF; color: var(--blue);
+    font-size: 16px; font-weight: 600; font-family: inherit;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .foot-note {
+    text-align: center; font-size: 12.5px; line-height: 1.5;
+    color: var(--muted); margin-top: 18px;
+  }
 </style>
 </head>
 <body>
-  <div class="card">
-    <div class="icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M12 3.5 21 19.5H3L12 3.5Z" stroke="#E5534B" stroke-width="1.8" stroke-linejoin="round"/>
-        <path d="M12 10v3.5" stroke="#E5534B" stroke-width="1.8" stroke-linecap="round"/>
-        <circle cx="12" cy="16.2" r="1.1" fill="#E5534B"/>
+  <header class="header">
+    <h1>连接异常</h1>
+    <div class="status-line">
+      <span class="dot" aria-hidden="true"></span>
+      <span>已断开 · 无法连接服务器</span>
+    </div>
+  </header>
+
+  <section class="error-card">
+    <div class="icon-chip" aria-hidden="true">
+      <svg viewBox="0 0 30 30" fill="none">
+        <path d="M15 3.5 27 24.5H3L15 3.5Z" stroke="#E5484D" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M15 11.5v5.5" stroke="#E5484D" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="15" cy="20.5" r="1.3" fill="#E5484D"/>
       </svg>
     </div>
-    <h1>无法连接服务器</h1>
-    <p class="desc">网络不可用，或服务器证书校验失败。请检查网络后重试，或重新配置服务器地址。</p>
-    <p class="hint">如提示服务器证书不匹配，请检查服务器证书，或重新配置服务器地址。</p>
-    <div class="actions">
-      <button type="button" class="primary" id="btn-refresh">重试连接</button>
-      <button type="button" class="secondary" id="btn-config">重新配置服务器</button>
+    <h2 class="error-title">无法连接服务器</h2>
+    <p class="error-desc">网络不可用，或服务器证书校验失败。请检查网络后重试，或重新配置服务器地址。</p>
+
+    <div class="info-box">
+      <div class="info-row">
+        <span class="k">当前状态</span>
+        <span class="v">离线</span>
+      </div>
+      <div class="info-row">
+        <span class="k">已保存配置</span>
+        <span class="v">本机</span>
+      </div>
     </div>
-  </div>
-  <p class="footer">你的服务器地址与凭据仅保存在本机</p>
+
+    <div class="actions">
+      <button type="button" class="primary-btn" id="btn-refresh">重试连接</button>
+      <button type="button" class="secondary-btn" id="btn-config">重新配置服务器</button>
+    </div>
+  </section>
+
+  <p class="foot-note">服务器地址与登录凭据仅保存在本机</p>
+
 <script>
 (function () {
   function host() { return window.AndroidHost || null; }

@@ -2,10 +2,13 @@ package com.agentmonitor.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.net.http.SslCertificate;
 import android.net.http.SslError;
 import android.os.Build;
@@ -34,6 +37,8 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.URL;
@@ -45,12 +50,16 @@ import java.security.cert.X509Certificate;
  * Agent 进度 WebView 壳：
  * 首次启动由用户输入并保存服务器地址（仅 https，路径以 /monitor/ 结尾）；
  * 仅信任内置固定证书（assets/server-cert.cer），证书不匹配一律取消；
- * 离线 / 证书失败页可通过 JS bridge 重新配置服务器。
+ * 离线 / 证书失败页可通过 JS bridge 重新配置服务器；
+ * 统一账号授权通过 beginUnifiedAuth 拉起 App，回调经 agentmonitor://auth/callback 交回 JS。
  */
 public class MainActivity extends Activity {
 
     private static final String PREFS_NAME = "agent_monitor_prefs";
     private static final String KEY_SERVER_URL = "server_url";
+    private static final String AUTH_CALLBACK_SCHEME = "agentmonitor";
+    private static final String AUTH_CALLBACK_HOST = "auth";
+    private static final String AUTH_CALLBACK_PATH = "/callback";
 
     private FrameLayout root;
     private WebView web;
@@ -61,6 +70,8 @@ public class MainActivity extends Activity {
     private X509Certificate pinnedCert;
     private String savedUrl;
     private boolean sslMismatch;
+    /** 早于页面加载完成到达的授权回调 URL，onPageFinished 后投递。 */
+    private String pendingAuthCallbackUrl;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -70,10 +81,10 @@ public class MainActivity extends Activity {
         pinnedCert = loadPinnedCert();
 
         root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF0B1118);
+        root.setBackgroundColor(0xFFF2F4F7);
 
         web = new WebView(this);
-        web.setBackgroundColor(0xFF0B1118);
+        web.setBackgroundColor(0xFFF2F4F7);
         root.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -114,6 +125,26 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 if (progress != null) progress.setVisibility(View.GONE);
                 CookieManager.getInstance().flush();
+                flushPendingAuthCallback();
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (request != null && request.getUrl() != null
+                        && isAuthCallbackUrl(request.getUrl().toString())) {
+                    dispatchAuthCallback(request.getUrl().toString());
+                    return true;
+                }
+                return super.shouldOverrideUrlLoading(view, request);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                if (isAuthCallbackUrl(url)) {
+                    dispatchAuthCallback(url);
+                    return true;
+                }
+                return super.shouldOverrideUrlLoading(view, url);
             }
 
             @Override
@@ -206,6 +237,9 @@ public class MainActivity extends Activity {
             }
         });
 
+        // onCreate 自带回调 data（Activity 重建 / 深链冷启动）：暂存后随页面加载投递。
+        handleAuthCallbackIntent(getIntent());
+
         savedUrl = prefs().getString(KEY_SERVER_URL, "");
         if (savedUrl != null && !savedUrl.isEmpty()) {
             openWeb(savedUrl);
@@ -214,14 +248,70 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAuthCallbackIntent(intent);
+    }
+
     private SharedPreferences prefs() {
         return getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
     }
 
     private void applyChrome() {
         Window w = getWindow();
-        w.setStatusBarColor(0xFF0B1118);
-        w.setNavigationBarColor(0xFF0E161F);
+        w.setStatusBarColor(0xFFF2F4F7);
+        w.setNavigationBarColor(0xFFFFFFFF);
+    }
+
+    /**
+     * 判断目标 URL 是否为 Agent 监控授权回调：
+     * scheme=agentmonitor、host=auth、path=/callback，大小写不敏感；其余 URL 不拦截。
+     */
+    private static boolean isAuthCallbackUrl(String url) {
+        if (url == null) return false;
+        try {
+            Uri u = Uri.parse(url);
+            String scheme = u.getScheme();
+            String host = u.getHost();
+            String path = u.getPath();
+            if (scheme == null || host == null || path == null) return false;
+            return scheme.equalsIgnoreCase(AUTH_CALLBACK_SCHEME)
+                    && host.equalsIgnoreCase(AUTH_CALLBACK_HOST)
+                    && path.equalsIgnoreCase(AUTH_CALLBACK_PATH);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void handleAuthCallbackIntent(Intent intent) {
+        if (intent == null) return;
+        Uri data = intent.getData();
+        if (data == null) return;
+        String url = data.toString();
+        if (!isAuthCallbackUrl(url)) return;
+        pendingAuthCallbackUrl = url;
+        flushPendingAuthCallback();
+    }
+
+    /** 把回调 URL 注入 WebView JS；code/token 不写入日志。 */
+    private void dispatchAuthCallback(String url) {
+        if (web == null || url == null) return;
+        try {
+            String js = "window.__agentMonitorOnNativeAuthCallback && window.__agentMonitorOnNativeAuthCallback("
+                    + JSONObject.quote(url) + ")";
+            web.evaluateJavascript(js, null);
+        } catch (Exception e) {
+            // 注入失败不记录敏感参数，交由 JS 侧超时/回退处理。
+        }
+    }
+
+    private void flushPendingAuthCallback() {
+        if (pendingAuthCallbackUrl == null) return;
+        String pending = pendingAuthCallbackUrl;
+        pendingAuthCallbackUrl = null;
+        dispatchAuthCallback(pending);
     }
 
     /**
@@ -268,28 +358,50 @@ public class MainActivity extends Activity {
         configView = new LinearLayout(this);
         configView.setOrientation(LinearLayout.VERTICAL);
         configView.setBackgroundColor(0xFFF2F4F7);
-        int pad = dp(24);
-        configView.setPadding(pad, pad, pad, pad);
+        int pad = dp(16);
+        configView.setPadding(pad, dp(18), pad, dp(20));
+
+        // 品牌图标：代码绘制浅蓝圆角底 + 字母徽标，不引用外部资源。
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams brandLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        brandLp.topMargin = dp(14);
+        brandLp.bottomMargin = dp(30);
+
+        GradientDrawable iconBg = new GradientDrawable();
+        iconBg.setColor(0xFFE8F3FF);
+        iconBg.setCornerRadius(dp(20));
+        TextView icon = new TextView(this);
+        icon.setBackground(iconBg);
+        icon.setText("AM");
+        icon.setTextSize(24);
+        icon.setTypeface(Typeface.DEFAULT_BOLD);
+        icon.setTextColor(0xFF0A84FF);
+        icon.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(64), dp(64));
+        iconLp.bottomMargin = dp(16);
+        brand.addView(icon, iconLp);
 
         TextView title = new TextView(this);
-        title.setText("连接 Agent 监控服务器");
+        title.setText("连接你的服务器");
         title.setTextSize(30);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextColor(0xFF11181C);
+        title.setTextColor(0xFF111827);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        titleLp.topMargin = dp(12);
-        titleLp.bottomMargin = dp(8);
-        configView.addView(title, titleLp);
+        titleLp.bottomMargin = dp(10);
+        brand.addView(title, titleLp);
 
         TextView desc = new TextView(this);
-        desc.setText("输入服务器域名或 IP，连接你的 Agent 实时进度。");
+        desc.setText("连接本机 Agent 运行所在的服务，查看实时进度与状态。");
         desc.setTextSize(14);
-        desc.setTextColor(0xFF5A6B7B);
-        LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        descLp.bottomMargin = dp(20);
-        configView.addView(desc, descLp);
+        desc.setTextColor(0xFF6B7280);
+        desc.setLineSpacing(dp(2), 1f);
+        brand.addView(desc, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        configView.addView(brand, brandLp);
 
         // 纯白大圆角卡片（代码构造圆角，浅色主题下保持清晰对比）
         LinearLayout card = new LinearLayout(this);
@@ -298,16 +410,16 @@ public class MainActivity extends Activity {
         cardBg.setColor(0xFFFFFFFF);
         cardBg.setCornerRadius(dp(22));
         card.setBackground(cardBg);
+        card.setElevation(dp(3));
         card.setPadding(dp(20), dp(22), dp(20), dp(22));
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cardLp.bottomMargin = dp(20);
 
         TextView label = new TextView(this);
         label.setText("服务器地址");
         label.setTextSize(14);
         label.setTypeface(Typeface.DEFAULT_BOLD);
-        label.setTextColor(0xFF11181C);
+        label.setTextColor(0xFF111827);
         LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         labelLp.bottomMargin = dp(10);
@@ -315,17 +427,17 @@ public class MainActivity extends Activity {
 
         serverInput = new EditText(this);
         serverInput.setSingleLine(true);
-        serverInput.setHint("example.com");
-        serverInput.setTextSize(16);
-        serverInput.setTextColor(0xFF1B2733);
-        serverInput.setHintTextColor(0xFF8A9AAB);
+        serverInput.setHint("请输入服务器地址");
+        serverInput.setTextSize(15);
+        serverInput.setTextColor(0xFF111827);
+        serverInput.setHintTextColor(0xFF9CA3AF);
         serverInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         serverInput.setGravity(Gravity.CENTER_VERTICAL);
         serverInput.setPadding(dp(14), 0, dp(14), 0);
         GradientDrawable inputBg = new GradientDrawable();
-        inputBg.setColor(0xFFFFFFFF);
+        inputBg.setColor(0xFFF9FAFB);
         inputBg.setCornerRadius(dp(14));
-        inputBg.setStroke(dp(1), 0xFFD9DEE5);
+        inputBg.setStroke(dp(1), 0xFFE5E7EB);
         serverInput.setBackground(inputBg);
         LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
@@ -333,16 +445,16 @@ public class MainActivity extends Activity {
         card.addView(serverInput, inputLp);
 
         TextView helper = new TextView(this);
-        helper.setText("仅支持 https，请输入完整地址");
+        helper.setText("仅支持安全的 HTTPS 连接");
         helper.setTextSize(13);
-        helper.setTextColor(0xFF0A84FF);
+        helper.setTextColor(0xFF6B7280);
         LinearLayout.LayoutParams helperLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         helperLp.bottomMargin = dp(16);
         card.addView(helper, helperLp);
 
         configError = new TextView(this);
-        configError.setTextColor(0xFFC0392B);
+        configError.setTextColor(0xFFE5484D);
         configError.setTextSize(14);
         configError.setVisibility(View.GONE);
         LinearLayout.LayoutParams errLp = new LinearLayout.LayoutParams(
@@ -358,7 +470,7 @@ public class MainActivity extends Activity {
         btn.setAllCaps(false);
         GradientDrawable btnBg = new GradientDrawable();
         btnBg.setColor(0xFF0A84FF);
-        btnBg.setCornerRadius(dp(16));
+        btnBg.setCornerRadius(dp(14));
         btn.setBackground(btnBg);
         btn.setMinimumHeight(dp(52));
         btn.setPadding(dp(16), 0, dp(16), 0);
@@ -372,11 +484,13 @@ public class MainActivity extends Activity {
         configView.addView(card, cardLp);
 
         TextView footer = new TextView(this);
-        footer.setText("地址仅保存在本机，稍后可在设置中重新配置。");
+        footer.setText("配置仅保存在本机，可随时修改");
         footer.setTextSize(13);
-        footer.setTextColor(0xFF5A6B7B);
-        configView.addView(footer, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        footer.setTextColor(0xFF6B7280);
+        LinearLayout.LayoutParams footerLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        footerLp.topMargin = dp(22);
+        configView.addView(footer, footerLp);
 
         root.addView(configView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -470,6 +584,38 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override public void run() { onRetry(); }
             });
+        }
+
+        /**
+         * App 优先统一登录：尝试用深链拉起统一账号 App。
+         * 仅接受 authcenter://authorize?...（scheme/host 精确、大小写不敏感）；
+         * 未安装 / 解析失败 / 异常返回 false，不抛异常、不记录 token。
+         */
+        @JavascriptInterface
+        public boolean beginUnifiedAuth(String webUrl, String deepLink) {
+            if (deepLink == null) return false;
+            Uri target;
+            try {
+                target = Uri.parse(deepLink);
+            } catch (Exception e) {
+                return false;
+            }
+            String scheme = target.getScheme();
+            String host = target.getHost();
+            if (scheme == null || !scheme.equalsIgnoreCase("authcenter")) return false;
+            if (host == null || !host.equalsIgnoreCase("authorize")) return false;
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, target);
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                startActivity(intent);
+                return true;
+            } catch (ActivityNotFoundException e) {
+                return false;
+            } catch (SecurityException e) {
+                return false;
+            } catch (Exception e) {
+                return false;
+            }
         }
     }
 
