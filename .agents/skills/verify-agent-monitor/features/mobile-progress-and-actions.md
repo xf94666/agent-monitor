@@ -1,0 +1,39 @@
+# Mobile progress and actions
+
+The mobile page (`mobile.html`) lets a signed-in user read task progress and step details, switch tasks/tabs, refresh, manage the server/account, toggle auto-update, and check for updates, with visible feedback for every button.
+
+## Sub-features
+
+- `mobile-login` unified-account login and password fallback on the login page.
+- `mobile-task-browse` progress overview, task switcher, group collapse/expand, detail panel and manual terminate.
+- `mobile-empty-refresh` empty state, manual refresh and incremental/clock updates.
+- `mobile-server-config` server configuration entry with native bridge or toast-only fallback.
+- `mobile-update-settings` auto-update switch persistence and check-update status callbacks.
+- `mobile-account-actions` switch account and logout.
+
+## How to get to it (user POV)
+
+- Open the served `mobile.html` in a 390×844 mobile browser viewport; log in from the login form or unified login button.
+- Use the bottom tabs `进度` and `我的`; on the progress tab tap task cards, group headers, expand buttons, terminate controls and refresh.
+- On `我的`, tap `服务器配置`, the `自动更新` switch, `检查更新`, `切换账号`, or `退出登录`.
+
+## Driving it with tests/mobile-buttons-e2e-test.mjs
+
+Preconditions:
+
+- Repo root is `D:\Code\Project\vibe\agent-monitor`; Chrome is available to the test's CDP launcher.
+- No production data/ports are needed; the test starts a dynamic-port stub server.
+
+- **Full click-through.** Run `node tests/mobile-buttons-e2e-test.mjs`. Exit code 0; output `全按钮 E2E 汇总：PASS 142 / FAIL 0` and sections 1–5 all pass.
+- **Update callback states.** In the `我的页` section, the test clicks `#checkUpdateBtn`, asserts `正在检查更新…` and `data-state=checking`, injects `window.__agentMonitorOnUpdateCheck` for `latest/available/downloading/permission/installing/error`, and checks `#updateStatus` text, `data-state` and button re-enable.
+- **No-bridge fallback.** The same test removes `window.AndroidHost`, clicks `#meConfigBtn`/`#checkUpdateBtn`/空态 server switch, and asserts `#appToast`/网页版提示 while token and current view stay unchanged.
+- **Baseline A1 UI.** Run `node tests/mobile-a1-ui-test.mjs`. Exit code 0; `PASS 55 / FAIL 0` including 我的页 auto-update switch and version text.
+- **Adjacent regressions.** Run `node tests/mobile-overview-test.mjs`, `node tests/mobile-group-limit-test.mjs`, `node tests/mobile-parity-test.mjs`, `node tests/mobile-incremental-test.mjs`, `node tests/mobile-clock-test.mjs`; all exit 0.
+- **Proof for UI changes.** For layout/copy changes, also capture a real Chrome/Android screenshot and inspect it; do not rely only on headless DOM assertions.
+
+## Gotchas
+
+- The page check-update timeout is 20 seconds to cover native network calls; a 5s timeout would falsely show `检查超时` before Android's callback.
+- `mobile-responsive-ui-test.mjs` has a known HEAD baseline failure (46/8) at wide desktop widths; verify against a clean HEAD worktree before treating it as a regression.
+- Clicking a button after deleting `window.AndroidHost` must not call `showLogin()` or clear the token; only a toast/status message should change.
+- The task switcher and group state are local DOM state; reload the document with `navigateFresh()` when testing persistence of localStorage/bridge initialization.

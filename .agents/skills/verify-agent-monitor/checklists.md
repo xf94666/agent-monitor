@@ -1,0 +1,56 @@
+# Verification checklists for agent-monitor
+
+Run the baseline on every change, then every row matching the changed surface, plus its adjacent invariance row. Fresh output from this run is required for any pass claim; store screenshots/logs in ignored `tmp/` and keep them after cleanup.
+
+## Every-task baseline
+
+```powershell
+cd D:\Code\Project\vibe\agent-monitor
+git status --short
+git diff --check
+node --check monitor.mjs
+node --check cloud.mjs
+# Android Java syntax when android/src changed (use actual JDK/SDK paths):
+# javac -source 8 -target 8 -encoding UTF-8 -classpath <android.jar> -d <tmp> <android/src/**/*.java>
+node scripts/progress.mjs guard
+```
+
+- Any `*.java` change must compile with the local `android.jar` and build via `android/build.ps1`; report the exit code and APK artifact path.
+- `git status` must contain only this theme's files; do not mix unrelated modifications (for example previous-round `AGENTS.md` edits).
+- `guard` must exit 0 before ending/committing; update the progress ledger first if it returns 2.
+
+## Task-type matrix
+
+| Changed surface | Mandatory commands / recipes | Adjacent invariance |
+| --- | --- | --- |
+| `mobile.html` | `node tests/mobile-buttons-e2e-test.mjs`; `node tests/mobile-a1-ui-test.mjs`; `node tests/mobile-auth-flow-test.mjs` | `node tests/mobile-overview-test.mjs`; `node tests/mobile-group-limit-test.mjs`; `node tests/mobile-parity-test.mjs`; `node tests/mobile-incremental-test.mjs`; `node tests/mobile-clock-test.mjs` |
+| `android/src/**`, `android/AndroidManifest.xml`, `android/build.ps1` | `node tests/android-update-bridge-test.mjs`; `node tests/android-auth-bridge-test.mjs`; `node tests/android-server-config-test.mjs`; `pwsh -NoProfile -File android/build.ps1`; real update recipe in `features/android-shell-and-update.md` | `node tests/mobile-buttons-e2e-test.mjs`; APK permission/version check via `aapt2 dump permissions/badging` |
+| `scripts/progress.mjs`, `monitor.mjs` task/progress/reminders | `node tests/progress-unified-cli-test.mjs`; `node tests/progress-reminders-test.mjs`; `node tests/progress-cli-test.mjs`; `node tests/progress-heartbeat-test.mjs`; `node tests/progress-update-test.mjs` | `node tests/time-consistency-test.mjs`; `node tests/multi-agent-display-test.mjs`; `node tests/monitor-idle-cache-test.mjs` |
+| `index.html` desktop board | `node tests/time-consistency-test.mjs`; `node tests/desktop-304-test.mjs`; `node tests/manual-terminate-ui-test.mjs` | `node tests/multi-agent-display-test.mjs`; `node tests/mobile-parity-test.mjs` |
+| `cloud.mjs` / pusher | `node tests/cloud-sync-test.mjs`; `node tests/cloud-incremental-test.mjs`; `node tests/full-chain-test.mjs` | `node tests/pusher-incremental-test.mjs`; `node tests/pusher-legacy-test.mjs`; `node tests/mobile-auth-flow-test.mjs` |
+| Documentation / test-only changes | Re-run every test file touched or referenced by the changed assertions; `node --check <file>` for `.mjs` | `git diff --check`; `node scripts/progress.mjs guard` |
+
+## Regression sentinels
+
+| Sentinel | Exact command / recipe | Expected |
+| --- | --- | --- |
+| `mobile-responsive-ui-test` known baseline failure | Run `node tests/mobile-responsive-ui-test.mjs` on current tree and on a clean `HEAD` worktree (`git worktree add --detach tmp/head-check HEAD`) | Both are 46/8 with identical failures (wide layout/touch target); only new failures beyond HEAD are regressions. Remove the temp worktree after. |
+| Android update placeholder / missing implementation | `node tests/android-update-bridge-test.mjs` (contains mutation self-tests: return null fetch, removed DownloadManager, removed install permission, missing manifest permission, removed auto-check/throttle/restore/pending stash/bridge name) | Exit 0 with 111/0; a mutation must be reported by `auditUpdateImplementation`. Never weaken the assertions to let a placeholder pass. |
+| Real update end-to-end round trip | Temp `android/` copy with `version.txt=0.0.4`; build; `adb -s <serial> install -r`; launch; wait for DownloadManager; allow unknown sources; confirm PackageInstaller; update | `/sdcard/Android/data/com.agentmonitor.app/files/Download/agent-monitor-0.0.5.apk` exists (37806 bytes), PackageInstaller launches from `content://downloads/...`, final `dumpsys package` shows `versionName=0.0.5`. Proof under `tmp/update-e2e-evidence/`; delete temp copy incl. keystore copy. |
+| APK manifest/version hygiene | `aapt2 dump permissions android/dist/agent-monitor.apk`; `aapt2 dump badging ...` | `INTERNET`, `ACCESS_NETWORK_STATE`, `REQUEST_INSTALL_PACKAGES`; versionName `0.0.5`, versionCode `5`; no server address assets. |
+| Progress guard on commit | `node scripts/progress.mjs guard`; hooks `.githooks/pre-commit` and `pre-push` | Exit 0; never use `--no-verify`. |
+| Sensitive data in repo | `node tests/sensitive-scan-test.mjs`; `git status --short` excludes `.local/`, `android/server.txt`, `tmp/`, `*.png` | Exit 0; no keystore/secret/net address added to tracked files. |
+
+## Feedback loop
+
+- New failure class or trap: add/tighten a row or sentinel here and a `Gotchas` bullet in the affected feature file in the same change.
+- New feature or entry point: add a feature file (or update existing) and a row in the traceability table in `features/README.md`, plus matching matrix guidance.
+- Remove stale rows/features when behavior or entry points disappear; do not let the map claim coverage that no longer exists.
+
+## Completion table
+
+Report every outcome in this shape:
+
+| 需求项 | 入口 | 验证命令/配方 | 结果与证据路径 | 未验证原因 |
+| --- | --- | --- | --- | --- |
+| e.g. Android 真实自动更新 | `AndroidHost.checkUpdate()` / 启动自动检查 / 我的页检查更新 | `node tests/android-update-bridge-test.mjs`; build; emulator 0.0.4→0.0.5 recipe | PASS 111/0; APK build exit 0; screenshots `tmp/update-e2e-evidence/e2e-step1..5.png`; `versionName=0.0.5` | 真机未测（仅模拟器）；实际 GitHub Release 0.0.6 尚未发布 |
