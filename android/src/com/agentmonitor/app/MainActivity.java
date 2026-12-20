@@ -6,6 +6,8 @@ import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -57,6 +59,7 @@ public class MainActivity extends Activity {
 
     private static final String PREFS_NAME = "agent_monitor_prefs";
     private static final String KEY_SERVER_URL = "server_url";
+    private static final String KEY_AUTO_UPDATE = "auto_update";
     private static final String AUTH_CALLBACK_SCHEME = "agentmonitor";
     private static final String AUTH_CALLBACK_HOST = "auth";
     private static final String AUTH_CALLBACK_PATH = "/callback";
@@ -675,6 +678,117 @@ public class MainActivity extends Activity {
                 return false;
             }
         }
+
+        /** 自动更新开关：持久化到本机 SharedPreferences，默认开启。 */
+        @JavascriptInterface
+        public boolean setAutoUpdate(boolean enabled) {
+            prefs().edit().putBoolean(KEY_AUTO_UPDATE, enabled).apply();
+            return enabled;
+        }
+
+        /** 读取自动更新开关，缺省值为 true。 */
+        @JavascriptInterface
+        public boolean isAutoUpdateEnabled() {
+            return prefs().getBoolean(KEY_AUTO_UPDATE, true);
+        }
+
+        /** 检查更新：切回主线程执行版本比对与提示，结果经 JS 回调回传。 */
+        @JavascriptInterface
+        public void checkUpdate() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { performUpdateCheck(); }
+            });
+        }
+    }
+
+    /**
+     * 执行更新检查：读取当前版本与远端最新版本（扩展点，当前默认无更新源），
+     * 版本比对后以 Toast 提示并把结果回调给页面 JS。
+     */
+    private void performUpdateCheck() {
+        String currentVersion = getCurrentVersionName();
+        String latest = fetchLatestVersion();
+        boolean available = latest != null && compareVersions(latest, currentVersion) > 0;
+        String message = available
+                ? "发现新版本 v" + latest + "（当前 v" + currentVersion + "）"
+                : "当前已是最新版本 v" + currentVersion;
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        dispatchUpdateCheckResult(available ? "available" : "latest",
+                currentVersion, available ? latest : currentVersion, message, available);
+    }
+
+    /**
+     * 预留远端更新源接入点：未来可替换为读取远端 HTTPS 版本清单并返回最新版本号；
+     * 当前不写死任何真实域名/外链，默认返回 null（视为无可用更新）。
+     */
+    private String fetchLatestVersion() {
+        return null;
+    }
+
+    /**
+     * 把更新检查结果注入 WebView：payload 含 status/available/currentVersion/
+     * latestVersion/message，字符串经 JSONObject.quote 转义；注入失败不记录敏感信息。
+     */
+    private void dispatchUpdateCheckResult(String status, String currentVersion,
+            String latestVersion, String message, boolean available) {
+        if (web == null) return;
+        try {
+            String js = "window.__agentMonitorOnUpdateCheck && window.__agentMonitorOnUpdateCheck({"
+                    + "\"status\":" + JSONObject.quote(status) + ","
+                    + "\"available\":" + (available ? "true" : "false") + ","
+                    + "\"currentVersion\":" + JSONObject.quote(currentVersion) + ","
+                    + "\"latestVersion\":" + JSONObject.quote(latestVersion) + ","
+                    + "\"message\":" + JSONObject.quote(message)
+                    + "})";
+            web.evaluateJavascript(js, null);
+        } catch (Exception e) {
+            // 注入失败不记录版本号/消息等内容，交由 JS 侧超时/回退处理。
+        }
+    }
+
+    /**
+     * 版本号比较：按 '.' 分段数字比较，缺段按 0；非法/空段按 0 处理。
+     * 返回 -1（a<b）、0（相等）、1（a>b）。
+     */
+    static int compareVersions(String a, String b) {
+        String[] aa = a == null ? new String[0] : a.split("\\.");
+        String[] bb = b == null ? new String[0] : b.split("\\.");
+        int len = Math.max(aa.length, bb.length);
+        for (int i = 0; i < len; i++) {
+            int x = i < aa.length ? versionSegment(aa[i]) : 0;
+            int y = i < bb.length ? versionSegment(bb[i]) : 0;
+            if (x != y) return x < y ? -1 : 1;
+        }
+        return 0;
+    }
+
+    /** 解析单个版本段：含非数字字符或空/null 时按 0 处理。 */
+    private static int versionSegment(String seg) {
+        if (seg == null) return 0;
+        String s = seg.trim();
+        if (s.isEmpty()) return 0;
+        long value = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') return 0;
+            value = value * 10 + (c - '0');
+            if (value > Integer.MAX_VALUE) return Integer.MAX_VALUE;
+        }
+        return (int) value;
+    }
+
+    /** 读取当前 App 版本名；PackageManager 异常或为空时回退 "0.0.5"。 */
+    private String getCurrentVersionName() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            String name = info == null ? null : info.versionName;
+            if (name != null && !name.isEmpty()) return name;
+        } catch (PackageManager.NameNotFoundException e) {
+            // 回退默认版本号
+        } catch (Exception e) {
+            // 回退默认版本号
+        }
+        return "0.0.5";
     }
 
     @Override
