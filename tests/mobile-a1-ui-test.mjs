@@ -281,7 +281,7 @@ async function main() {
     })())`));
     check('08 手机端隐藏概览代理标签与参与代理区块', phoneLayout.ovAgents === 'none' && phoneLayout.tdAgents === 'none', JSON.stringify(phoneLayout));
     check('08 手机端保留旧版分开卡片布局', phoneLayout.gap >= 8 && phoneLayout.border === '16px' && phoneLayout.bg === 'rgb(255, 255, 255)', JSON.stringify(phoneLayout));
-    check('08 保留标题与连接文案更新', phoneLayout.title === '任务进度' && phoneLayout.sync.includes('最近在线'), JSON.stringify({ title: phoneLayout.title, sync: phoneLayout.sync }));
+    check('08 保留标题与连接文案更新', phoneLayout.title === '任务进度监控程序' && phoneLayout.sync.includes('最近在线'), JSON.stringify({ title: phoneLayout.title, sync: phoneLayout.sync }));
     check('08 保留最后活动/台账更新文案', !!phoneLayout.ovUpd && phoneLayout.ovUpd.display !== 'none' && phoneLayout.ovUpd.text.includes('最后活动') && phoneLayout.ovUpd.text.includes('台账更新'), JSON.stringify(phoneLayout.ovUpd));
     check('08 概览卡显示来源应用 + 工作区且不被状态胶囊挤掉',
       !!phoneLayout.ovWorkspace && phoneLayout.ovWorkspace.display !== 'none' && phoneLayout.ovWorkspace.text.includes('豆包工作') && phoneLayout.ovWorkspace.text.includes('agent-monitor') && phoneLayout.ovWorkspace.width >= 60 && phoneLayout.ovWorkspace.right <= phoneLayout.ovWorkspace.pillLeft + 1,

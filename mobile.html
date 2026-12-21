@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="format-detection" content="telephone=no">
-<title>Agent 实时进度</title>
+<title>任务进度监控程序</title>
 <style>
   :root {
     color-scheme: light;
@@ -162,12 +162,15 @@
   #listSummary { font-size: 12px; color: var(--faint); }
   #list { display: flex; flex-direction: column; gap: 8px; }
   .header { position: relative; margin-bottom: 2px; }
-  .header h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; color: var(--title); }
+  .header h1 { margin: 0; font-size: 23px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; color: var(--title); padding-right: 84px; overflow-wrap: anywhere; }
   .status-line { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--text-2); }
   .header-stats { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; color: var(--text-3); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
   .dot.ok { background: var(--green); box-shadow: 0 0 0 3px rgba(5, 150, 105, .16); }
   .dot.off { background: var(--red); }
+  .dot.offline { background: var(--red); box-shadow: 0 0 0 3px rgba(220, 38, 38, .16); }
+  .status-line.offline { color: var(--red); font-weight: 700; }
+  .status-line.offline #syncText { color: var(--red); font-weight: 700; }
   .dot.doing { background: var(--ring-doing); box-shadow: none; }
   .dot.err { background: var(--red); box-shadow: none; }
   .dot.wait { background: var(--amber); box-shadow: none; }
@@ -271,6 +274,25 @@
   }
   .pager-dot.active::before { width: 18px; background: var(--accent); }
   .pager-text { margin-left: 7px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+  /* ---------- 最近已完成任务（最多 10 个，可收起/展开） ---------- */
+  .completed-col { min-width: 0; }
+  .completed-head {
+    width: 100%; display: flex; align-items: center; gap: 8px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px;
+    font: inherit; color: var(--title); cursor: pointer;
+  }
+  .completed-title { font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .completed-count { margin-left: auto; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+  .completed-chevron { color: var(--text-2); flex: none; }
+  .completed-items { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .completed-item {
+    display: flex; flex-direction: column; gap: 2px; text-align: left; background: var(--card);
+    border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; font: inherit; cursor: pointer;
+  }
+  .completed-item.active { border-color: var(--accent); background: var(--accent-soft); }
+  .completed-item-title { font-size: 14px; font-weight: 600; color: var(--title); overflow-wrap: anywhere; }
+  .completed-item-sub { font-size: 12px; color: var(--text-2); white-space: nowrap; }
 
   /* ---------- 任务卡 ---------- */
   .card { background: var(--card); border-radius: 18px; padding: 12px 14px; box-shadow: var(--shadow); }
@@ -559,6 +581,7 @@
 
   /* ---------- 响应式：小屏手机微调 ---------- */
   @media (max-width: 360px) {
+    .header h1 { font-size: 21px; padding-right: 76px; }
     .overview-card { padding: 12px; }
     .overview-row1 { gap: 6px; }
     .ov-kpis { gap: 4px 5px; }
@@ -638,6 +661,7 @@
       grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: stretch;
     }
     .overview-col { display: none; }
+    .completed-col { grid-column: 1 / -1; }
     .rail-col { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
     .rail-head { flex: none; }
     #taskRail { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 4px 4px 2px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
@@ -680,7 +704,7 @@
           <circle cx="22" cy="12" r="1.6" fill="currentColor"/>
         </svg>
       </div>
-      <h1>Agent 实时进度</h1>
+      <h1>任务进度监控程序</h1>
       <p class="sub">登录后查看本机 Agent 的实时进度与状态</p>
     </div>
     <button id="unifiedLoginBtn" class="primary-btn" type="button">
@@ -699,7 +723,7 @@
 </div>
 
 <div id="authFlow" class="flow-wrap" hidden data-state="">
-  <div class="flow-status-line" data-role="status-line"><span class="dot"></span>Agent 实时进度 <span class="sep">·</span> 统一登录</div>
+  <div class="flow-status-line" data-role="status-line"><span class="dot"></span>任务进度监控程序 <span class="sep">·</span> 统一登录</div>
   <section class="flow-card" data-role="auth-flow-card">
     <div id="authFlowIcon" class="flow-icon brand-soft" aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none">
@@ -725,7 +749,7 @@
   <div id="progressView">
     <div class="app">
       <header class="header">
-        <h1>任务进度</h1>
+        <h1>任务进度监控程序</h1>
         <button class="header-refresh" id="headerRefreshBtn" type="button" aria-label="立即刷新任务">↻ 刷新</button>
         <div class="status-line"><span id="syncDot" class="dot"></span><span id="syncText">连接中…</span></div>
         <div class="header-stats" id="headerStats"></div>
@@ -740,6 +764,7 @@
           <section id="overview" data-role="overview-card" aria-label="当前任务概览"></section>
           <div id="pager" class="pager" data-role="pager" aria-label="任务分页"></div>
         </div>
+        <section class="completed-col" id="completedList" data-role="completed-list" hidden></section>
         <div class="list-col detail-col" id="detailCol">
           <main id="list"><div id="detail" data-role="task-detail"></div></main>
         </div>
@@ -801,7 +826,7 @@
         <span class="me-row-text"><span class="me-row-title">退出登录</span><span class="me-row-sub">清除本机登录状态</span></span>
       </button>
     </section>
-    <p class="me-foot">Agent 实时进度 · 手机端</p>
+    <p class="me-foot">任务进度监控程序 · 手机端</p>
   </div>
 
   <nav class="tabbar" id="tabbar" aria-label="主导航">
@@ -844,6 +869,7 @@
   var data = null;
   var lastSig = '';
   var selectedTaskId = '';
+  var completedExpanded = false;
   // 横滑/滚动交互状态：用户手势或惯性滚动期间暂停每秒重绘，避免打断滑动。
   var ovProgrammatic = false, ovUserActive = false, ovJustSwiped = false, ovScrollTimer = null, ovActiveTimer = null;
   var railUserActive = false, railActiveTimer = null;
@@ -1457,7 +1483,7 @@
     } else if (state === 'fallback') {
       if (badge) { badge.hidden = false; badge.className = 'badge-pill'; badge.textContent = '未检测到统一账号 App · 已自动切换'; }
       if (title) title.textContent = '正在打开网页授权…';
-      if (desc) { desc.hidden = false; desc.textContent = '已自动使用网页授权，无需重复点击，授权后将自动返回 Agent 实时进度。'; }
+      if (desc) { desc.hidden = false; desc.textContent = '已自动使用网页授权，无需重复点击，授权后将自动返回 任务进度监控程序。'; }
       if (steps) { steps.hidden = false; renderFlowSteps('fallback'); }
       if (retry) retry.hidden = false;
       if (enter) enter.hidden = true;
@@ -1589,7 +1615,14 @@
     var dot = $('syncDot');
     if (!dot) return;
     dot.className = 'dot' + (kind ? ' ' + kind : '');
+    var line = dot.closest && dot.closest('.status-line');
+    if (line) line.className = 'status-line' + (kind === 'offline' ? ' offline' : '');
     $('syncText').textContent = text;
+  }
+  // 云端 desktopOnline 为布尔时直接采信；旧服务端没有该字段时按 lastSeenAt 新鲜度（60 秒）回退判定。
+  function resolveOnline(j, n) {
+    if (j && typeof j.desktopOnline === 'boolean') return j.desktopOnline;
+    return !!(j && j.lastSeenAt > 0 && n - Number(j.lastSeenAt) <= 60000);
   }
   // 顶栏连接文案（lastSeenAt = 本机推送心跳时间）与底部账号文案（syncedAt = 快照内容最后变化时间）。
   // 内部渲染与测试共用同一函数；旧 syncedAt 不影响“已连接”判定。
@@ -1598,9 +1631,20 @@
     var u = (j && j.user) || user || {};
     var syncedAt = j && j.syncedAt;
     var lastSeenAt = j && j.lastSeenAt;
+    var online = resolveOnline(j, n);
     var who = (u.name ? '当前账号：' + u.name + ' · ' : '') + (syncedAt ? '数据最后变化于 ' + rel(syncedAt, n) : '');
-    var sync = '已连接' + (lastSeenAt ? ' · 最近在线 ' + rel(lastSeenAt, n) : '');
-    return { who: who, sync: sync };
+    var sync, kind;
+    if (online) {
+      kind = 'ok';
+      sync = '已连接' + (lastSeenAt ? ' · 最近在线 ' + rel(lastSeenAt, n) : '');
+    } else if (lastSeenAt > 0) {
+      kind = 'offline';
+      sync = '电脑端未运行 · 最近在线 ' + rel(lastSeenAt, n);
+    } else {
+      kind = 'offline';
+      sync = '电脑端未连接';
+    }
+    return { who: who, sync: sync, online: online, kind: kind };
   }
 
   function stepTimingHtml(s, now) {
@@ -2058,6 +2102,25 @@
     rail.innerHTML = list.map(function (t) { return renderRailItem(t, now, serverTime, String(t.id) === selectedId); }).join('');
     rail.scrollTop = prevTop;
   }
+  function renderCompleted(list, total, selectedId, now) {
+    var box = $('completedList');
+    if (!box) return;
+    if (!total) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    var head = '<button class="completed-head" type="button" data-completed-toggle aria-expanded="' + (completedExpanded ? 'true' : 'false') + '">'
+      + '<span class="completed-title">已完成任务</span>'
+      + '<span class="completed-count">最近 ' + Math.min(10, total) + ' 个 / 共 ' + total + ' 个</span>'
+      + '<span class="completed-chevron" aria-hidden="true">' + (completedExpanded ? '▴' : '▾') + '</span></button>';
+    if (!completedExpanded) { box.innerHTML = head; return; }
+    var items = list.map(function (t) {
+      var active = String(t.id) === String(selectedId);
+      var actMs = t.lastActivityAt || t.updatedAt;
+      return '<button type="button" class="completed-item' + (active ? ' active' : '') + '" data-completed-task="' + esc(t.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(t.title || '（无标题）') + '">'
+        + '<span class="completed-item-title">' + esc(t.title || '（无标题）') + '</span>'
+        + '<span class="completed-item-sub">' + (actMs ? rel(actMs, now) : '') + '</span></button>';
+    }).join('');
+    box.innerHTML = head + '<div class="completed-items">' + items + '</div>';
+  }
   function renderTaskDetail(t, now, serverTime, tasks, primary) {
     var box = $('detail');
     if (!box) return;
@@ -2130,10 +2193,17 @@
     // 平板左列只列“目前所有进行中（未结束）任务”；若全部已完成，则回退展示最近完成的任务，避免空白。
     var railTasks = tasks.filter(function (t) { return t.status !== 'completed'; });
     if (!railTasks.length) railTasks = tasks;
+    // 最近已完成任务：按最后活动/更新时间倒序，最多展示 10 个；total 为全部已完成数量。
+    var completed = tasks.filter(function (t) { return t.status === 'completed'; });
+    completed.sort(function (a, b) {
+      return (Number(b.lastActivityAt) || Number(b.updatedAt) || 0) - (Number(a.lastActivityAt) || Number(a.updatedAt) || 0);
+    });
+    var completedTotal = completed.length;
+    var completedTop = completed.slice(0, 10);
     var selected = null;
     if (selectedTaskId) selected = tasks.filter(function (t) { return String(t.id) === String(selectedTaskId); })[0] || null;
     if (!selected) selected = primary;
-    return { tasks: tasks, railTasks: railTasks, primary: primary, selected: selected };
+    return { tasks: tasks, railTasks: railTasks, primary: primary, selected: selected, completedTop: completedTop, completedTotal: completedTotal };
   }
   function currentSelectedId() {
     var ctx = resolveTaskContext(serverNow());
@@ -2144,6 +2214,7 @@
     renderOverview(ctx.selected, now, serverTime, ctx.tasks, ctx.primary);
     renderTaskRail(ctx.railTasks, ctx.selected, now, serverTime);
     renderTaskDetail(ctx.selected, now, serverTime, ctx.tasks, ctx.primary);
+    renderCompleted(ctx.completedTop, ctx.completedTotal, ctx.selected ? String(ctx.selected.id) : '', now);
     return ctx;
   }
 
@@ -2194,6 +2265,7 @@
       if (!ovUserActive) renderOverview(ctx.selected, now, snapshotTime, ctx.tasks, ctx.primary);
       if (!railUserActive) renderTaskRail(ctx.railTasks, ctx.selected, now, snapshotTime);
       if (!detailUserActive) renderTaskDetail(ctx.selected, now, snapshotTime, ctx.tasks, ctx.primary);
+      renderCompleted(ctx.completedTop, ctx.completedTotal, ctx.selected ? String(ctx.selected.id) : '', now);
     }
     var who = $('who');
     if (who) who.textContent = syncText(j, now).who;
@@ -2205,8 +2277,8 @@
     var now = serverNow();
     if (failCount > 0) return;
     var st = syncText(data, now);
-    setSync('ok', st.sync);
-    renderSummaryOnly({ serverTime: now, syncedAt: data.syncedAt, lastSeenAt: data.lastSeenAt, user: data.user });
+    setSync(st.kind, st.sync);
+    renderSummaryOnly({ serverTime: now, syncedAt: data.syncedAt, lastSeenAt: data.lastSeenAt, desktopOnline: data.desktopOnline, user: data.user });
   }
 
   function sortTaskList(list) {
@@ -2313,7 +2385,8 @@
             epoch: j.epoch || stateEpoch,
             serverTime: Number.isFinite(Number(j.serverTime)) ? Number(j.serverTime) : (data.serverTime || serverNow()),
             syncedAt: j.syncedAt || data.syncedAt,
-            lastSeenAt: j.lastSeenAt || data.lastSeenAt || 0,
+            lastSeenAt: j.lastSeenAt == null ? (data.lastSeenAt || 0) : Number(j.lastSeenAt),
+            desktopOnline: typeof j.desktopOnline === 'boolean' ? j.desktopOnline : data.desktopOnline,
             user: j.user || data.user,
             state: nextState,
           });
@@ -2347,7 +2420,8 @@
               epoch: data.epoch || j.epoch,
               serverTime: Number.isFinite(Number(j.serverTime)) ? Number(j.serverTime) : (data.serverTime || serverNow()),
               syncedAt: j.syncedAt || data.syncedAt,
-              lastSeenAt: j.lastSeenAt || data.lastSeenAt || 0,
+              lastSeenAt: j.lastSeenAt == null ? (data.lastSeenAt || 0) : Number(j.lastSeenAt),
+              desktopOnline: typeof j.desktopOnline === 'boolean' ? j.desktopOnline : data.desktopOnline,
               user: j.user || data.user,
             });
             if (j.meta && data.state) {
@@ -2360,8 +2434,11 @@
 
         // 3) 全量响应：旧服务端、首次连接或 needFull
         var prevLastSeen = data && data.lastSeenAt;
+        var prevDesktopOnline = data && data.desktopOnline;
         data = j;
-        data.lastSeenAt = j.lastSeenAt || prevLastSeen;
+        // lastSeenAt 为 0 表示无记录，应保留 0 而不是回退到上一次值；字段缺失时才沿用旧值。
+        data.lastSeenAt = j.lastSeenAt == null ? (prevLastSeen || 0) : Number(j.lastSeenAt);
+        data.desktopOnline = typeof j.desktopOnline === 'boolean' ? j.desktopOnline : prevDesktopOnline;
         syncClock(j);
         if (j.epoch && typeof j.rev === 'number') {
           stateRev = j.rev;
@@ -2637,6 +2714,7 @@
     renderOverview(ctx.selected, now, snapshotTime, ctx.tasks, ctx.primary);
     renderTaskRail(ctx.railTasks, ctx.selected, now, snapshotTime);
     renderTaskDetail(ctx.selected, now, snapshotTime, ctx.tasks, ctx.primary);
+    renderCompleted(ctx.completedTop, ctx.completedTotal, ctx.selected ? String(ctx.selected.id) : '', now);
     var listEl = $('list');
     if (listEl) { try { listEl.scrollTop = 0; } catch (e) {} }
   }
@@ -2704,6 +2782,22 @@
       if (railActiveTimer) clearTimeout(railActiveTimer);
       railActiveTimer = setTimeout(function () { railUserActive = false; }, 320);
     }, { passive: true });
+  }
+
+  var completedBox = $('completedList');
+  if (completedBox) {
+    completedBox.addEventListener('click', function (ev) {
+      var toggle = ev.target && ev.target.closest ? ev.target.closest('[data-completed-toggle]') : null;
+      if (toggle) {
+        completedExpanded = !completedExpanded;
+        var cnow = serverNow();
+        var cctx = resolveTaskContext(cnow);
+        renderCompleted(cctx.completedTop, cctx.completedTotal, cctx.selected ? String(cctx.selected.id) : '', cnow);
+        return;
+      }
+      var item = ev.target && ev.target.closest ? ev.target.closest('[data-completed-task]') : null;
+      if (item) selectTask(item.getAttribute('data-completed-task') || '');
+    });
   }
 
   var list = $('list');
