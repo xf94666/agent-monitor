@@ -1,15 +1,16 @@
-# Agent 实时进度（agent-monitor）
+# 任务进度监控程序（agent-monitor）
 
-本机运行的「Agent 实时进度」监控看板 + 手机端在线版（统一账号登录 + Android WebView 套壳）。
+本机运行的「任务进度监控程序」看板 + 手机/平板端在线版（统一账号登录 + Android WebView 套壳，App 显示名同样为「任务进度监控程序」）。内部标识保持 `agent-progress-monitor`，Android 包名保持 `com.agentmonitor.app`。
 
 ## 组成
 
 | 文件 | 作用 |
 | --- | --- |
 | `monitor.mjs` | 本机监控服务（默认 `http://127.0.0.1:18741`）：读取 `tasks/*.json` 等进度数据，提供桌面看板 `index.html`，并可选把状态快照推送到云端。 |
-| `index.html` | 桌面端看板页面。 |
-| `cloud.mjs` | 云端中转服务（默认 `127.0.0.1:18732`，由 Caddy 反代 `/monitor/*`）：接收本机推送的快照、校验统一账号 token 后返回状态、代理登录/登出/改密到 auth-center、托管 `mobile.html`。 |
-| `mobile.html` | 手机端页面：统一账号登录 → 任务卡片列表，2 秒自动刷新，token 失效自动回登录页。 |
+| `index.html` | 桌面端看板页面：标题/品牌名为「任务进度监控程序」，「已完成任务」默认只展示最近 10 个并支持收起/展开（`已完成任务（最近 10 个 / 共 N 个）`）。 |
+| `cloud.mjs` | 云端中转服务（默认 `127.0.0.1:18732`，由 Caddy 反代 `/monitor/*`）：接收本机推送的快照、校验统一账号 token 后返回状态、代理登录/登出/改密到 auth-center、托管 `mobile.html`。状态与健康接口附带 `desktopOnline`（按 `lastSeenAt` 新鲜度判定）。 |
+| `mobile.html` | 手机/平板端页面：统一账号登录 → 最近已完成任务列表（最多 10 个、默认收起、可展开、按更新时间倒序、可选中高亮）与任务卡片列表，2 秒自动刷新，token 失效自动回登录页；顶栏三态为 `已连接 · 最近在线 X` / `电脑端未运行 · 最近在线 X` / `电脑端未连接`。 |
+| `launch-monitor-service.vbs` / `launch-monitor.vbs` / `打开进度窗口.cmd` / `launcher-feedback.ps1` | 后台服务、进度页面入口与点击反馈：隐藏调用 `launcher-feedback.ps1`，显示置顶 WinForms 弹窗反馈「已启动 / 已在运行 / 启动失败 / 已打开 / 已切换」，约 5 秒自动关闭。 |
 | `estimate.mjs` | 时间口径与进度估算逻辑。 |
 | `scripts/` | 敏感信息扫描、Git hooks 安装、自动进度写入与命令包装。 |
 | `.githooks/` | `pre-commit` / `pre-push` 质量钩子（不依赖 Harness）。 |
@@ -25,7 +26,7 @@ node monitor.mjs            # 启动本机看板，默认 18741 端口
 node cloud.mjs              # 本机试跑云端中转（需配 MONITOR_SYNC_KEY / MONITOR_AUTH_URL）
 ```
 
-后台服务启动：`launch-monitor-service.vbs`；打开/切换页面：`launch-monitor.vbs`；聚焦窗口：`focus-monitor.ps1`；兼容命令：`打开进度窗口.cmd`。桌面快捷方式：`Agent 监控程序`（只启动后台服务）、`Agent 进度页面`（打开或切换到页面）。
+后台服务启动：`launch-monitor-service.vbs`；打开/切换页面：`launch-monitor.vbs`；聚焦窗口：`focus-monitor.ps1`；兼容命令：`打开进度窗口.cmd`。桌面快捷方式：`任务进度监控程序（后台服务）`（仅启动后台服务）、`任务进度监控程序（进度页面）`（打开或切换到页面）；启动文件夹：`任务进度监控程序`（登录自启后台服务）。双击入口均由 `launcher-feedback.ps1` 弹出可见反馈，不再静默启动；`-NoPopup -EmitResult` 可关闭弹窗并输出 JSON 供自动化测试。`launcher-feedback.ps1` 必须保存为 UTF-8 with BOM。
 
 ### 开启云端推送
 
@@ -50,14 +51,16 @@ node cloud.mjs              # 本机试跑云端中转（需配 MONITOR_SYNC_KEY
 | 方法与路径 | 说明 |
 | --- | --- |
 | `POST /api/v1/ingest` | 本机推送快照，请求头 `X-Monitor-Key`（或 Bearer）须等于 `MONITOR_SYNC_KEY`，支持 `Content-Encoding: gzip`。 |
-| `GET /api/v1/state` | 手机端拉取状态，`Authorization: Bearer <统一账号 token>`，经 auth-center `/api/v1/verify` 校验 `app=agent-monitor`。 |
+| `GET /api/v1/state` | 手机端拉取状态，`Authorization: Bearer <统一账号 token>`，经 auth-center `/api/v1/verify` 校验 `app=agent-monitor`。全量/增量/未变化响应顶层均带 `desktopOnline`；`ETag` 含在线位与 `lastSeenAt`，在线翻转后旧 `If-None-Match` 不会命中 304，状态不变仍可 304。 |
 | `/api/v1/auth/{login,logout,me,change-password,change-name,status}` | 代理到 auth-center，登录自动带上 `app=agent-monitor`。 |
-| `GET /api/v1/health` | 健康检查（是否已有快照、任务数）。 |
-| `GET /` | 手机端页面 `mobile.html`。 |
+| `GET /api/v1/health` | 健康检查（是否已有快照、任务数、`desktopOnline`、`lastSeenAt`）。 |
+| `GET /` | 手机端页面 `mobile.html`（页面标题「任务进度监控程序」）。 |
+
+电脑端在线判定：`desktopOnlineAt(now) = lastSeenAt > 0 && now - lastSeenAt <= 阈值`，默认阈值 `DEFAULT_DESKTOP_ONLINE_TIMEOUT_MS = 60000`，可用环境变量 `MONITOR_DESKTOP_ONLINE_TIMEOUT_MS` 覆盖（纯数字为毫秒，数字加 `s` 为秒，非法值回退默认）。云端重启后从 `store.receivedAt` 恢复 `lastSeenAt`；无快照记录时为 `0/false`。手机/平板顶栏三态：在线 `已连接 · 最近在线 X`；离线但有历史记录 `电脑端未运行 · 最近在线 X`；离线且无记录 `电脑端未连接`。
 
 ## Android 套壳
 
-当前版本：`0.0.5`（versionCode `5`）。新增三端增量同步与统一进度 CLI、分级中断判定、桌面端与手机端手动终止，并补齐响应式布局与回归测试。
+当前版本：`0.0.5`（versionCode `5`），版本号与包名未变；应用显示名改为「任务进度监控程序」，图标更换为蓝青色进度环 + 勾选图形（由 `android/make-icon.ps1` 生成 5 个密度 mipmap）。新增三端增量同步与统一进度 CLI、分级中断判定、桌面端与手机端手动终止，并补齐响应式布局与回归测试。
 
 ```powershell
 $env:JAVA_HOME='<jdk>'; $env:ANDROID_HOME='<android-sdk>'
@@ -98,6 +101,12 @@ node tests/mobile-a1-ui-test.mjs      # 手机端 A1 界面真实浏览器验收
 node tests/mobile-buttons-e2e-test.mjs  # 手机端全部页面按钮真实点击端到端测试
 node tests/android-auth-bridge-test.mjs # Android 统一授权与回调桥接静态自检
 node tests/android-update-bridge-test.mjs # Android 真实自动更新链路/桥接/防占位审计与手机端反馈自检
+node tests/android-branding-test.mjs  # Android 显示名/图标/构建产物与旧品牌残留检查
+node tests/launcher-feedback-test.mjs # 启动入口点击反馈（service/page 真实子进程与输出状态）
+node tests/desktop-completed-limit-test.mjs # 桌面端最近 10 个已完成任务默认收起/展开与数量文案
+node tests/cloud-desktop-offline-test.mjs  # 云端 desktopOnline 新鲜度判定、ETag 与 304 契约
+node tests/mobile-desktop-offline-ui-test.mjs # 手机端三态（在线/电脑端未运行/电脑端未连接）真实浏览器验收
+node tests/mobile-completed-list-test.mjs  # 手机/平板端最近 10 个已完成列表（默认收起、展开、高亮、轮询保持）
 node --check monitor.mjs; node --check cloud.mjs
 ```
 

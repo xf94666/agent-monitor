@@ -1,6 +1,6 @@
 ---
 name: verify-agent-monitor
-description: Verify the Agent 实时进度 monitor desktop/mobile UI, Android WebView shell and auto-update flow, progress CLI, and cloud relay before claiming behavior works. Use whenever changing monitor.mjs, index.html, mobile.html, cloud.mjs, android/, or scripts/progress.mjs.
+description: Verify the 任务进度监控程序 (agent-monitor) desktop/mobile UI, launcher click feedback, Android WebView shell and auto-update flow, progress CLI, and cloud relay before claiming behavior works. Use whenever changing monitor.mjs, index.html, launcher-feedback.ps1, mobile.html, cloud.mjs, android/, or scripts/progress.mjs.
 ---
 
 # Verify agent-monitor

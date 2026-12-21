@@ -1,5 +1,5 @@
 {
-  "description": "把豆包工作会话的任务活动上报到本机 Agent 实时进度监控窗口。",
+  "description": "把豆包工作会话的任务活动上报到本机任务进度监控程序窗口。",
   "hooks": {
     "UserPromptSubmit": [
       {
