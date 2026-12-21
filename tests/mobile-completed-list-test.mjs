@@ -53,12 +53,14 @@ for (let n = 1; n <= 14; n++) {
   });
 }
 let addedDone = false;
+let activeFinished = false;
 
 function body() {
+  const activeCount = tasks.filter((t) => t.status === 'running' || t.status === 'planning' || t.status === 'completing' || t.status === 'waiting').length;
   return {
     ok: true, rev: 20, epoch: 'completed-epoch', serverTime: Date.now(), syncedAt: Date.now(),
     lastSeenAt: Date.now(), desktopOnline: true, user: { name: '完成列表测试' },
-    state: { tasks: tasks.slice(), activeCount: 1, totalCount: tasks.length, staleCount: 0, sourceName: 'pc', errors: [] },
+    state: { tasks: tasks.slice(), activeCount, totalCount: tasks.length, staleCount: 0, sourceName: 'pc', errors: [] },
   };
 }
 
@@ -78,6 +80,19 @@ const server = http.createServer((req, res) => {
         steps: [{ id: 'd15', agent: '执行B', status: 'done', title: '收尾步骤', estimateMin: 2, actualMin: 2 }],
         history: [],
       });
+    }
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('ok');
+    return;
+  }
+  if (u.pathname === '/__scenario/finish-active') {
+    if (!activeFinished) {
+      activeFinished = true;
+      const t = tasks.find((x) => x.id === 'run-1');
+      t.status = 'completed';
+      t.updatedAt = Date.now();
+      t.lastActivityAt = Date.now();
+      t.steps.forEach((s) => { s.status = 'done'; });
     }
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end('ok');
@@ -140,6 +155,22 @@ async function readCompleted(cdp) {
       activeIds: items.filter(it => it.classList.contains('active')).map(it => it.getAttribute('data-completed-task')),
       detailId: detail ? detail.getAttribute('data-id') : '',
       detailTitle: detail ? (detail.querySelector('[data-role="td-title"]') || {}).textContent : ''
+    };
+  })())`));
+}
+
+async function readRail(cdp) {
+  return JSON.parse(await evalJs(cdp, `JSON.stringify((() => {
+    const heading = document.querySelector('.rail-col .rail-head h2');
+    const summary = document.getElementById('railSummary');
+    const items = Array.from(document.querySelectorAll('[data-role="rail-task"]'));
+    const empty = document.querySelector('#taskRail .rail-empty');
+    return {
+      heading: heading ? heading.textContent : '',
+      summary: summary ? summary.textContent : '',
+      ids: items.map(it => it.getAttribute('data-rail-task')),
+      titles: items.map(it => (it.querySelector('.rail-title') || {}).textContent || ''),
+      emptyText: empty ? empty.textContent : ''
     };
   })())`));
 }
@@ -241,6 +272,14 @@ async function main() {
     c = await readCompleted(cdp);
     check('04 点击后详情切换到该已完成任务', c.detailId === 'done-14' && c.detailTitle === '完成任务 14', JSON.stringify(c));
     check('04 该列表项处于选中高亮', c.activeIds.includes('done-14'), JSON.stringify(c.activeIds));
+    await evalJs(cdp, 'document.querySelector("[data-completed-toggle]").click(); "ok"');
+    await wait(250);
+    c = await readCompleted(cdp);
+    check('04 再次点击可收起已完成列表', c.expanded === 'false' && c.ids.length === 0, JSON.stringify(c));
+    await evalJs(cdp, 'document.querySelector("[data-completed-toggle]").click(); "ok"');
+    await wait(250);
+    c = await readCompleted(cdp);
+    check('04 再次点击可重新展开', c.expanded === 'true' && c.ids.length === 10, JSON.stringify(c));
 
     // ---- 5. 平板视口 1024×768 ----
     await cdp('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 2, mobile: false });
@@ -270,6 +309,21 @@ async function main() {
     check('06 新完成任务后计数「最近 10 个 / 共 15 个」', c.count === '最近 10 个 / 共 15 个', JSON.stringify(c));
     check('06 列表仍为 10 项且包含最新完成任务', c.ids.length === 10 && c.ids.includes('done-15'), JSON.stringify(c.ids));
     check('06 刷新后展开状态保持', c.expanded === 'true', JSON.stringify(c));
+
+    // ---- 7. 全部任务完成后：进行中区域只显示空态，不与已完成列表重复 ----
+    await fetch(`${base}__scenario/finish-active`);
+    await wait(2400);
+    const rail = await readRail(cdp);
+    c = await readCompleted(cdp);
+    check('07 全部完成后进行中区域为空态且不混入已完成任务', rail.heading === '进行中任务' && rail.summary === '0 个进行中' && rail.ids.length === 0 && rail.emptyText === '暂无进行中任务', JSON.stringify(rail));
+    check('07 全部完成后已完成计数「最近 10 个 / 共 16 个」', c.count === '最近 10 个 / 共 16 个', JSON.stringify(c));
+    check('07 全部完成后已完成列表仍为 10 项且可收起', c.ids.length === 10 && c.ids.includes('run-1') && c.expanded === 'true', JSON.stringify(c));
+    await shoot(cdp, 'tablet-all-done-completed-expanded-1024x768.png');
+    await evalJs(cdp, 'document.querySelector("[data-completed-toggle]").click(); "ok"');
+    await wait(250);
+    c = await readCompleted(cdp);
+    check('07 全部完成后已完成列表点击可收起', c.expanded === 'false' && c.ids.length === 0, JSON.stringify(c));
+    await shoot(cdp, 'tablet-all-done-completed-collapsed-1024x768.png');
   } finally {
     if (cdp) { try { await cdp('Page.navigate', { url: 'about:blank' }); } catch (e) {} }
     try { chrome.kill(); } catch (e) {}
