@@ -179,7 +179,7 @@ doubao-work-plugin/
 
 - 四条命令均通过 `PLUGIN_ROOT` 定位脚本（Windows 用 `%PLUGIN_ROOT%`），命令工作目录是会话 `cwd`，不依赖仓库路径；`node` 来自执行环境 PATH。
 - 脚本只用 Node 内置 `node:http`，从 stdin JSON 仅提取白名单字段（`session_id` / `turn_id` / `agent_id` / `agent_type` / `cwd` / `tool_name` / `started_at` / `ended_at` / `runtime_type` / `permission_mode` / `model`），**不转发也不落盘 `prompt`、`tool_input`、`tool_response`、`last_assistant_message`、`tokens`**；POST 到 `http://127.0.0.1:${AGENT_MONITOR_PORT:-18741}/api/hooks/doubao-work`，1200ms 超时，任何错误静默 `exit 0` 且 `stdout` 为空（仅 `AGENT_MONITOR_HOOK_DEBUG=1` 时写 stderr 诊断）。
-- monitor 新增 `POST /api/hooks/doubao-work`：
+- monitor 端点 `POST /api/hooks/doubao-work`（监控端已统一为 `POST /api/hooks/<source>`，该路径是 `doubao-work` 源的别名，行为与响应里的 `source` 都不变，见 2.9）：
 
 | 事件 | 写入的 run 阶段 | progress | 状态 |
 |---|---|---|---|
@@ -216,7 +216,7 @@ node scripts/install-trae-hooks.mjs --remove           # 只移除本方案的�
 - 每事件命令形如 `node "<仓库绝对路径>\scripts\trae-hook.mjs"`，`timeout: 5`（单位秒）。
 - Trae 传入的 stdin 字段：通用 `session_id`、`cwd`、`hook_event_name`、`workspace_roots`；`UserPromptSubmit` 带 `prompt`，`PreToolUse` / `PostToolUse` 带 `tool_name`、`tool_input`、`tool_response`，`Stop` 带 `last_assistant_message`。
 
-监控端新增 `POST /api/hooks/trae`（与 `/api/hooks/doubao-work` 并列）：
+监控端端点 `POST /api/hooks/trae`（监控端已统一为 `POST /api/hooks/<source>`，该路径是 `trae` 源的别名，响应 `source` 仍为 `trae`；与 `/api/hooks/doubao-work` 并列，见 2.9）：
 
 | 事件 | 写入的 run 阶段 | progress | 状态 |
 |---|---|---|---|
@@ -229,7 +229,7 @@ node scripts/install-trae-hooks.mjs --remove           # 只移除本方案的�
 - 任务匹配优先级：`task_id` → `session_id` / `conversation` → `cwd` → 当前任务指针。未命中返回 `matched:false` 且不落盘。
 - 接口校验与豆包端点共用同一套：仅 POST（否则 405）、body 上限、坏 JSON / 未知事件 / 缺 `session_id` 返回 400、响应带 `Cache-Control: no-store`。
 - 同一 session 命中另一任务时，旧任务下的活跃 `trae-*` run 置 `done`，phase「Trae · 会话已切换」。
-- 上报脚本 `scripts/trae-hook.mjs`：读 stdin，只取白名单 `session_id` / `cwd` / `tool_name`，POST `http://127.0.0.1:${AGENT_MONITOR_PORT:-18741}/api/hooks/trae`，请求超时 800ms；stdin 非法、monitor 未启动或超时等任何错误都静默 `exit 0` 且 `stdout` 为空；只处理四个白名单事件（`SessionStart` 等其他事件直接跳过、不发请求），`cwd` 缺失时用 `workspace_roots[0]` 兜底；**不转发** `prompt`、`tool_input`、`tool_response`、`last_assistant_message`。
+- 上报脚本 `scripts/trae-hook.mjs` 现在是 `node scripts/hook-bridge.mjs --source trae` 的薄壳（见 2.9），**现有全局 `hooks.json` 里的命令不需要改、也不用重装**：读 stdin，只取白名单 `session_id` / `cwd` / `tool_name`，POST `http://127.0.0.1:${AGENT_MONITOR_PORT:-18741}/api/hooks/trae`，请求超时 800ms；stdin 非法、monitor 未启动或超时等任何错误都静默 `exit 0` 且 `stdout` 为空；只处理四个白名单事件（`SessionStart` 等其他事件直接跳过、不发请求），`cwd` 缺失时用 `workspace_roots[0]` 兜底；**不转发** `prompt`、`tool_input`、`tool_response`、`last_assistant_message`。
 
 限制与前提：
 
@@ -250,6 +250,128 @@ node tests/trae-hooks-install-test.mjs  # 合并/幂等/备份/坏 JSON/--remove
 ```
 
 实机验证（2026-12-21）：写入全局 `hooks.json` 后，新会话实测触发 `UserPromptSubmit` → `runs/<taskId>/trae-<hash>.json`（`agent: Trae`、`role: trae`），本轮结束的 `Stop` 写入「Trae · 本轮结束」并在看板显示「Trae（完成）」；Hooks 按会话加载，配置写入前已开始的会话不会补挂，需要新会话才能看到 `PreToolUse` / `PostToolUse` 阶段。
+
+### 2.9 多软件 Hook 扩展协议（统一注册表）
+
+目标：把「哪个软件、发哪些事件、写什么阶段、怎么安装」的差异全部收敛到一份注册表里，监控端、桥接脚本与安装器只按「源 id」分发。**新增一个软件只追加注册表配置与一条安装策略，不改 `monitor.mjs` 主流程，也不复制事件映射。** Trae 是第一个迁入该结构的源，豆包工作保持个人插件方案不变。
+
+原则：
+
+- **单一事实来源**：`hooks/sources.mjs` 是唯一注册表，零依赖，可被 monitor、CLI 脚本与测试直接 `import`；监控端不再保留第二份事件/字段映射。
+- **标准事件 + 别名**：监控端只认 5 个标准事件；各软件的原始事件名通过该源的 `aliases` 映射进来，第三方软件也可以直接发标准事件名。
+- **端点按源分发**：`POST /api/hooks/<source>`，`<source>` 即注册表键名；旧的软件专属路径保留为别名。
+- **隐私白名单**：监控端只按注册表 `fields`（字段 → 截断长度）提取字段，桥接脚本只转发固定的 `session_id` / `cwd` / `tool_name` / `task_id`；`prompt` / `tool_input` / `tool_response` / `last_assistant_message` / `workspace_roots` 一律不转发、不落盘。
+- **只写 runs 心跳**：Hook 命中任务后只写 `runs/<taskId>/<runPrefix><hash>.json`，不改 `tasks/*.json`；未命中返回 `matched:false` 且不落盘（口径同 2.6 / 2.7 / 2.8）。
+- **失败静默**：桥接脚本任何错误都 `exit 0` 且 `stdout` 为空，绝不阻塞宿主软件。
+
+#### 标准事件表（原始 → 标准 → 默认阶段）
+
+| 标准事件 | 常见原始事件（`aliases`） | 默认阶段（`events[标准事件]`） | progress | 状态 |
+|---|---|---|---|---|
+| `session_start` | `SessionStart` | **保留事件**：注册表当前没有为任何源配置该事件 | — | — |
+| `prompt` | `UserPromptSubmit` | `<appName> · 接收任务` | 收到新输入 | `running` |
+| `tool_start` | `PreToolUse` | `<appName> · 调用工具` | `调用 <tool_name>`（无工具名时「调用工具」） | `running` |
+| `tool_end` | `PostToolUse` | `<appName> · 工具完成` | `<tool_name> 已完成`（无工具名时「工具已完成」） | `running` |
+| `turn_end` | `Stop` | `<appName> · 本轮结束` | 本轮结束 | `done` |
+
+- 表中 `<appName>` 来自注册表（`豆包工作` / `Trae CN`），实际 phase 文案即 2.7 / 2.8 表格里的「豆包工作 · 接收任务」「Trae · 接收任务」等。
+- `session_start` 只是标准事件名占位：Trae 的 `SessionStart` 有别名映射但注册表没有 `events.session_start`，因此会被判为 `invalid event`（400）并在桥接层被跳过，不会写任何文件。某个源需要「会话开始」阶段时，在该源 `events` 里补 `session_start` 即可，监控端不用改。
+- 若同一原始事件名在不同软件语义不同，靠各源自己的 `aliases` 隔离，不要改全局映射。
+
+#### 注册表字段（`hooks/sources.mjs`）
+
+| 字段 | 说明 |
+|---|---|
+| `appName` | 展示名（phase 前缀、`install-hooks --list` 显示） |
+| `agent` | 写入 run 记录的 `agent`（看板上的代理名） |
+| `role` | 写入 run 记录的 `role`，也用于安装/统计分类 |
+| `runPrefix` | runId 前缀（如 `doubao-work-` / `trae-`），**全表必须唯一**；用于生成 runId 与会话切换时定位本源的旧心跳 |
+| `switchPhase` | 同一 session 命中另一个任务时，旧任务下活跃 run 的关闭 phase（如「Trae · 会话已切换」） |
+| `fields` | 字段名 → 截断长度的白名单；未列出的字段一律不读取（隐私边界） |
+| `events` | 标准事件 → `{ phase, progress, status, toolProgress? }`；`toolProgress` 里的 `{tool}` 用 `tool_name` 替换 |
+| `aliases` | 原始事件名 → 标准事件名；未列出的原始事件视为无效 |
+| `workspaceRootsFallback` | `cwd` 缺失时是否用 `workspace_roots[0]` 兜底（豆包 `false`、Trae `true`） |
+| `install` | `{ kind, label, detail }`：安装方式，只供 `install-hooks --list` 展示与安装器分发 |
+
+导出函数与常量：`CANONICAL_EVENTS`（5 个标准事件）、`getHookSource(id)`（未知源返回 `null`）、`resolveHookEvent(source, raw)`（无法识别返回空串）、`describeHookEvent(source, canonical, toolName)`（无 `events` 映射返回 `null`）、`listHookSources()`（`--list` 用，只暴露 id/appName/agent/role/runPrefix/标准事件/别名/安装方式）。
+
+#### 通用端点与别名兼容
+
+- `POST /api/hooks/<source>`：`<source>` 为注册表键名（当前 `doubao-work`、`trae`）；**未知 source 返回 400 `unknown source`**，不做模糊匹配。
+- `/api/hooks/doubao-work`、`/api/hooks/trae` 是通用端点的别名，行为与校验完全相同，响应里的 `source` 仍是请求的那个源 id（既有插件与 `hooks.json` 不需要改地址）。
+- 请求体沿用 2.7：`event`（或 `hook_event_name`）为原始事件名，`session_id` 必填，`task_id` 可选；只有 `fields` 白名单内的字段会被提取并按上限截断。
+- 响应 `{ ok, source, canonical, event, matched, taskId?, runId?, status? }`：**新增 `canonical`** 表示解析后的标准事件名，`event` 仍是请求里的原始事件名（如 `UserPromptSubmit`）。
+- run 记录新增 `source`（源 id）与 `event`（标准事件名）两个字段；`runId` / `agent` / `role` / `phase` / `progress` / `status` 口径不变。
+- 校验与 2.7 / 2.8 一致：仅 POST（否则 405）、body 上限 32768 字节、坏 JSON / 未知事件 / 缺 `session_id` 返回 400、响应均带 `Cache-Control: no-store`。
+
+#### 桥接脚本 `hook-bridge.mjs`
+
+```powershell
+# 任意目录下都可用绝对路径；软件配置里写的命令就是这一条
+'{"session_id":"probe","hook_event_name":"UserPromptSubmit","cwd":"D:\\Code\\Project\\vibe\\agent-monitor"}' |
+  node D:\Code\Project\vibe\agent-monitor\scripts\hook-bridge.mjs --source trae
+```
+
+- `--source <id>` 必填且必须是注册表里的源；未知源不报错、直接静默 `exit 0`。
+- 从 stdin 读 JSON → 解析标准事件 → 只取固定白名单字段（`session_id` 200 / `cwd` 512 / `tool_name` 120 / `task_id` 200）→ POST `http://127.0.0.1:${AGENT_MONITOR_PORT:-18741}/api/hooks/<id>`，请求超时 800ms。
+- 事件必须能解析成标准事件（`aliases` 命中，或本身就发标准事件名），且该源 `events` 里声明了它；`SessionStart` 这类能解析但未声明的原始事件会被跳过、不发请求。
+- stdin 非法、缺 `session_id`、monitor 未启动或超时都静默 `exit 0`，**`stdout` 始终为空**；`AGENT_MONITOR_HOOK_DEBUG=1` 时写 stderr 诊断。
+- `scripts/trae-hook.mjs` 已改为 `--source trae` 的薄壳，全局 `hooks.json` 里 `node "<仓库>\scripts\trae-hook.mjs"` 的命令保持不变。
+- 第三方软件没有 Node 运行时，可以按同样的请求体直接 POST 同一接口，不必经过桥接脚本。
+
+#### 安装器 `install-hooks.mjs`
+
+```powershell
+node scripts/install-hooks.mjs --list                 # 列出注册表里的源与安装方式
+node scripts/install-hooks.mjs --app trae             # 转发到 scripts/install-trae-hooks.mjs
+node scripts/install-hooks.mjs --app trae --dry-run   # 其余参数原样透传
+node scripts/install-hooks.mjs --app trae --remove
+node scripts/install-hooks.mjs --app trae --target tmp\trae-hooks\probe.json
+node scripts/install-hooks.mjs --app doubao-work      # 只校验个人插件包并打印加载提示
+```
+
+- `--list` 输出注册表内容（id、appName、agent、role、runPrefix、标准事件、别名、安装方式），不做任何写入。
+- `--app trae` 把剩余参数原样转发给 `scripts/install-trae-hooks.mjs`，`--dry-run` / `--remove` / `--target` 语义与 2.8 完全一致；`install-trae-hooks.mjs` 仍可直接执行。
+- `--app doubao-work` 不写任何文件：只检查 `doubao-work-plugin/com.doubao/hooks/hooks.json` 是否存在，然后打印「个人插件需在豆包工作内加载（见 2.7）」的提示与插件根目录；平台入口限制不变。
+- 未知 `--app` 退出码 1，并提示用 `--list` 查看可用源；`--app` 指向已注册但还没接安装动作的源时同样退出 1（明确报错，不静默成功）；不带任何参数只打印用法。分发按源 id 转对应策略（当前 `trae` 原样转发到 `install-trae-hooks.mjs`，`doubao-work` 只校验插件包）。
+
+#### 没有 Hook 的软件：用 `progress.mjs run` 兜底
+
+- 软件没有 Hook 能力（或拿不到稳定事件）时不要新增源：直接用 `progress.mjs run` 包命令（见 2.2），启动写 `doing` + `running` 心跳，退出按退出码写 `done` / `blocked`。
+- 只想在某个阶段打一次点，用 `progress.mjs heartbeat` 单次写入（见 2.3）。
+- 只有「软件能在配置里写命令、或能自己起进程」时才走「注册表 + 桥接」这条路；否则不要为它改监控端。
+
+#### 新增一个软件：五步
+
+1. **加注册表配置**：在 `hooks/sources.mjs` 追加一条源，填 `appName` / `agent` / `role`、全表唯一的 `runPrefix`、`switchPhase`、`fields` 白名单、`events` 标准事件映射、`aliases` 原始事件映射、`workspaceRootsFallback`、`install`。
+2. **复用桥接**：软件配置里的命令直接写 `node "<仓库>\scripts\hook-bridge.mjs" --source <id>`，不要再复制一份上报脚本。
+3. **按需加安装策略**：软件配置格式特殊（需要合并写入、备份、幂等、`--remove`）时，在安装器里为它加一条分发分支并用 `install.kind` 标明策略；要求 `--app <id>` 能安装、能 `--remove`、能 `--dry-run`。
+4. **加测试**：该源的 stdin fixture 契约测试（白名单、未知事件跳过、静默失败）+ 一条**真实事件 E2E**（真实 monitor 子进程 + 临时台账，断言 run 文件落盘、`source`/`event` 正确、活跃事件续命、`turn_end` 后不再续命）。
+5. **更新追踪表**：`.agents/skills/verify-agent-monitor/features/hook-source-registry.md`、`features/README.md` 索引与 `checklists.md` 的对应行一起改。
+
+禁止事项：为单个软件在 `monitor.mjs` 里加事件分支或复制映射；复用其他源的 `runPrefix`；把 `/api/hooks/<source>` 之外的私有路径作为新软件的唯一入口；为了通过上传/安装而删除已有的隐私白名单。
+
+#### 验收要求
+
+- **每个源至少一条真实事件 E2E**：真实 stdin → 桥接脚本 → 真实 monitor 子进程（动态端口 + 临时台账）→ `runs/<taskId>/<runPrefix><hash>.json` 内容含 `source`、`event`，phase / progress / status 与注册表一致。
+- **旧端点回归全绿**：`/api/hooks/doubao-work` 与 `/api/hooks/trae` 的既有用例（`tests/doubao-work-hooks-test.mjs`、`tests/doubao-work-plugin-test.mjs`、`tests/trae-hooks-test.mjs`、`tests/trae-hook-script-test.mjs`、`tests/trae-hooks-install-test.mjs`）一条不降级。
+- **通用契约**：未知 source 400 `unknown source`；别名路径响应 `source` 与请求一致；`canonical` 正确；`event` 保持原始名；run 记录带 `source` / `event`。
+- **防占位**：删掉或改坏注册表条目（`runPrefix`、事件映射、白名单字段）后对应用例必须失败；禁止用静态字符串匹配冒充覆盖。
+
+```powershell
+node --check hooks/sources.mjs
+node --check scripts/hook-bridge.mjs
+node --check scripts/install-hooks.mjs
+node --check scripts/trae-hook.mjs
+node tests/hook-registry-test.mjs           # 注册表契约：字段/唯一前缀/别名解析/未知源
+node tests/generic-hook-endpoint-test.mjs   # 通用端点 + 别名 + canonical + 未知 source 400
+node tests/hook-bridge-test.mjs             # 真实 stdin + stub/monitor：白名单与静默失败
+node tests/install-hooks-test.mjs           # --list / --app 转发 / 未知 app 退出 1
+node tests/doubao-work-hooks-test.mjs       # 旧端点回归
+node tests/trae-hooks-test.mjs              # 旧端点回归
+```
+
+> 上面四个新测试文件是这一层的验收契约（详见 `features/hook-source-registry.md`），落地后需逐条核对通过再更新追踪表覆盖状态。
 
 ## 3. 对验收的约束
 
