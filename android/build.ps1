@@ -1,4 +1,4 @@
-﻿# 构建「Agent 进度」独立 WebView App，产出 dist/agent-monitor.apk。
+﻿# 构建「任务进度监控程序」独立 WebView App，产出 dist/agent-monitor.apk。
 # 依赖：JDK 17（javac / jar），Android SDK（aapt2 / d8 / zipalign / apksigner / android.jar）
 # 用法：pwsh -NoProfile -File <repo>\android\build.ps1
 # 签名使用既有独立 keystore：.local\agentmonitor.keystore（alias agentmonitor）；不在本脚本生成新密钥。

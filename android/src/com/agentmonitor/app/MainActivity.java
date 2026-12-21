@@ -60,7 +60,7 @@ import java.security.cert.X509Certificate;
 import javax.net.ssl.HttpsURLConnection;
 
 /**
- * Agent 进度 WebView 壳：
+ * 任务进度监控程序 WebView 壳：
  * 首次启动由用户输入并保存服务器地址（仅 https，路径以 /monitor/ 结尾）；
  * 仅信任内置固定证书（assets/server-cert.cer），证书不匹配一律取消；
  * 离线 / 证书失败页可通过 JS bridge 重新配置服务器；
@@ -426,7 +426,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
         configView.addView(topBar, new LinearLayout.LayoutParams(innerWidth, dp(44)));
 
-        // 品牌图标：代码绘制浅蓝圆角底 + 字母徽标，不引用外部资源。
+        // 品牌图标：代码绘制浅蓝圆角底 + 勾选徽标，不引用外部资源。
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams brandLp = new LinearLayout.LayoutParams(
@@ -439,7 +439,7 @@ public class MainActivity extends Activity {
         iconBg.setCornerRadius(dp(20));
         TextView icon = new TextView(this);
         icon.setBackground(iconBg);
-        icon.setText("AM");
+        icon.setText("✓");
         icon.setTextSize(24);
         icon.setTypeface(Typeface.DEFAULT_BOLD);
         icon.setTextColor(0xFF0A84FF);
@@ -917,7 +917,7 @@ public class MainActivity extends Activity {
         try {
             DownloadManager.Request request = new DownloadManager.Request(
                     Uri.parse(release.apkUrl));
-            request.setTitle("Agent 进度 v" + release.version);
+            request.setTitle("任务进度监控程序 v" + release.version);
             request.setDescription("正在下载新版本");
             request.setMimeType(UPDATE_APK_MIME);
             request.setNotificationVisibility(
