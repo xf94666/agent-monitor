@@ -7,6 +7,7 @@ observations.json
 heartbeat.json
 *.log
 *.png
+!docs/design-history/*.png
 *.tmp
 push.json
 .current-task.json
