@@ -11,7 +11,7 @@ Agent-monitor has five user-facing surfaces: the local monitor service + desktop
 
 - Local monitor: run `node monitor.mjs` from the repo root. Ready when `Invoke-WebRequest -UseBasicParsing http://127.0.0.1:18741/` returns 200 and `GET /api/reminders` responds. Do not start a second instance on 18741 if one is already serving; inspect it with the doctor command first. Teardown only the PID started by this run.
 - Web/mobile UI tests: `node tests/mobile-a1-ui-test.mjs` and `node tests/mobile-buttons-e2e-test.mjs` start their own stub server on a dynamic port and drive real Chrome + CDP; they never need port 18741 or the production cloud.
-- Android build: set `JAVA_HOME` and `ANDROID_HOME`, then run `pwsh -NoProfile -File android/build.ps1`. Output is `android/dist/agent-monitor.apk` (ignored by git); version comes from `android/version.txt` (`0.0.5`, versionCode `5`). Do not bump versions outside a release.
+- Android build: set `JAVA_HOME` and `ANDROID_HOME`, then run `pwsh -NoProfile -File android/build.ps1`. Output is `android/dist/agent-monitor.apk` (ignored by git); version comes from `android/version.txt` (`0.0.6`, versionCode `6`). Do not bump versions outside a release.
 - Android drive target: use a connected emulator/device from `adb devices` (check model/API). Do not install on a user's personal phone without being asked; prefer the emulator for destructive/update-path verification.
 
 ## Doctor
