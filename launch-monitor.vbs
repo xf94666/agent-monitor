@@ -1,11 +1,8 @@
-' Agent progress window launcher (no console window).
-' Starts monitor.mjs in window-bound mode: closing the window stops the local service.
+' 任务进度监控程序 —— 进度页面启动入口（无窗口、无黑框）。
+' 隐藏调用 launcher-feedback.ps1 -Mode page：服务未运行先启动，再打开/聚焦页面，提示“已打开/已切换到页面”。
 Option Explicit
-Dim shell, nodeExe, monitorDir, monitorJs, cmd
+Dim shell, scriptDir, cmd
 Set shell = CreateObject("WScript.Shell")
-monitorDir = "<repo>"
-nodeExe = "C:\Users\user\.workbuddy\binaries\node\versions\22.22.2-6\node.exe"
-monitorJs = monitorDir & "\monitor.mjs"
-shell.CurrentDirectory = monitorDir
-cmd = """" & nodeExe & """ """ & monitorJs & """ --tie-window --open"
+scriptDir = Left(WScript.ScriptFullName, InStrRev(WScript.ScriptFullName, "\"))
+cmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & scriptDir & "launcher-feedback.ps1"" -Mode page"
 shell.Run cmd, 0, False

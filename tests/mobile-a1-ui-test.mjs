@@ -36,7 +36,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = Date.now();
 const tasksFull = [
   {
-    id: 'ui-running', title: '统一手机与电脑显示标准并改造服务器配置', project: 'agent-monitor',
+    id: 'ui-running', title: '统一手机与电脑显示标准并改造服务器配置', sourceApp: '豆包工作', project: 'agent-monitor',
     status: 'running', activeMs: 16 * 60000, remainingMin: 9, updatedAt: now - 24000,
     summary: '推进手机端一致性、安卓配置与证书固定验证',
     steps: [
@@ -58,7 +58,7 @@ let scenario = 'full';
 
 function stateBody() {
   return {
-    ok: true, serverTime: Date.now(), syncedAt: Date.now(), user: { name: 'demo-1024' },
+    ok: true, serverTime: Date.now(), syncedAt: Date.now(), lastSeenAt: Date.now(), user: { name: 'demo-1024' },
     state: { tasks: scenario === 'empty' ? [] : tasksFull },
   };
 }
@@ -247,16 +247,92 @@ async function main() {
     check('08 含「超预估」黄胶囊', await evalJs(cdp, 'document.body.innerText.includes("超预估")'));
     check('08 含「已中断」任务', await evalJs(cdp, 'document.body.innerText.includes("已中断")'));
     check('08 头部统计文案', await evalJs(cdp, 'document.getElementById("headerStats").innerText.includes("个任务")'));
+    const phoneLayout = JSON.parse(await evalJs(cdp, `JSON.stringify((() => {
+      const ovCard = document.querySelector('.overview-card');
+      const firstGroup = document.querySelector('.status-col');
+      const ovAgents = document.querySelector('.ov-agents');
+      const tdAgents = document.querySelector('.td-agents');
+      const ovUpd = document.querySelector('.ov-upd');
+      const activeCard = document.querySelector('.overview-card.is-active') || ovCard;
+      const ovWorkspace = activeCard ? activeCard.querySelector('[data-role="ov-workspace"]') : null;
+      const ovStatus = activeCard ? activeCard.querySelector('[data-role="ov-status"]') : null;
+      const ovWsRect = ovWorkspace ? ovWorkspace.getBoundingClientRect() : null;
+      const ovStatusRect = ovStatus ? ovStatus.getBoundingClientRect() : null;
+      const tdMeta = document.querySelector('.td-meta');
+      const gap = ovCard && firstGroup ? Math.round(firstGroup.getBoundingClientRect().top - ovCard.getBoundingClientRect().bottom) : -1;
+      return {
+        title: document.querySelector('.header h1')?.textContent || '',
+        sync: document.getElementById('syncText')?.textContent || '',
+        ovAgents: ovAgents ? getComputedStyle(ovAgents).display : '',
+        tdAgents: tdAgents ? getComputedStyle(tdAgents).display : '',
+        ovUpd: ovUpd ? { display: getComputedStyle(ovUpd).display, text: ovUpd.textContent } : null,
+        ovWorkspace: ovWorkspace && ovWsRect ? {
+          display: getComputedStyle(ovWorkspace).display,
+          text: ovWorkspace.textContent,
+          width: Math.round(ovWsRect.width),
+          right: Math.round(ovWsRect.right),
+          pillLeft: ovStatusRect ? Math.round(ovStatusRect.left) : -1
+        } : null,
+        tdMeta: tdMeta ? tdMeta.textContent : '',
+        gap,
+        border: firstGroup ? getComputedStyle(firstGroup).borderTopLeftRadius : '',
+        bg: firstGroup ? getComputedStyle(firstGroup).backgroundColor : ''
+      };
+    })())`));
+    check('08 手机端隐藏概览代理标签与参与代理区块', phoneLayout.ovAgents === 'none' && phoneLayout.tdAgents === 'none', JSON.stringify(phoneLayout));
+    check('08 手机端保留旧版分开卡片布局', phoneLayout.gap >= 8 && phoneLayout.border === '16px' && phoneLayout.bg === 'rgb(255, 255, 255)', JSON.stringify(phoneLayout));
+    check('08 保留标题与连接文案更新', phoneLayout.title === '任务进度监控程序' && phoneLayout.sync.includes('最近在线'), JSON.stringify({ title: phoneLayout.title, sync: phoneLayout.sync }));
+    check('08 保留最后活动/台账更新文案', !!phoneLayout.ovUpd && phoneLayout.ovUpd.display !== 'none' && phoneLayout.ovUpd.text.includes('最后活动') && phoneLayout.ovUpd.text.includes('台账更新'), JSON.stringify(phoneLayout.ovUpd));
+    check('08 概览卡显示来源应用 + 工作区且不被状态胶囊挤掉',
+      !!phoneLayout.ovWorkspace && phoneLayout.ovWorkspace.display !== 'none' && phoneLayout.ovWorkspace.text.includes('豆包工作') && phoneLayout.ovWorkspace.text.includes('agent-monitor') && phoneLayout.ovWorkspace.width >= 60 && phoneLayout.ovWorkspace.right <= phoneLayout.ovWorkspace.pillLeft + 1,
+      JSON.stringify(phoneLayout.ovWorkspace));
+    check('08 详情元信息在项目前显示来源应用',
+      phoneLayout.tdMeta.includes('豆包工作') && phoneLayout.tdMeta.includes('agent-monitor') && phoneLayout.tdMeta.indexOf('豆包工作') < phoneLayout.tdMeta.indexOf('agent-monitor'),
+      phoneLayout.tdMeta);
     await shoot(cdp, '08-tasks-overview.png');
     await reachability(cdp, '08');
     await shootFull(cdp, '08-tasks-overview-full.png');
 
-    // ---- 09 展开态 ----
-    await evalJs(cdp, 'document.querySelector(\'[data-toggle]\').click(); "ok"');
+    // ---- 09 详情分组折叠/展开（当前真实布局：概览卡 + 详情分组） ----
+    const groupStateExpr = `(() => {
+      const card = document.querySelector('[data-role="task-detail-card"]');
+      if (!card) return { found: false };
+      const sec = card.querySelector('[data-group="doing"]');
+      const btn = card.querySelector('[data-group-toggle="doing"]');
+      const items = sec ? Array.from(sec.querySelectorAll('ul[data-group-list] li')) : [];
+      return {
+        found: true,
+        text: card.innerText,
+        expanded: btn ? btn.getAttribute('aria-expanded') : null,
+        collapsed: sec ? sec.classList.contains('is-collapsed') : null,
+        itemCount: items.length,
+        visibleCount: items.filter((li) => li.offsetParent !== null).length,
+      };
+    })()`;
+    let groupInfo = JSON.parse(await evalJs(cdp, 'JSON.stringify(' + groupStateExpr + ')'));
+    check('09 详情卡含已完成「初始化项目骨架」与待做「回归测试」',
+      groupInfo.found && groupInfo.text.includes('初始化项目骨架') && groupInfo.text.includes('回归测试'),
+      groupInfo.text.slice(0, 120));
+    check('09 完成步骤时间信息只显示一次（实际 8 分 · 预估 3 分）',
+      groupInfo.found && (groupInfo.text.match(/实际 8 分 · 预估 3 分/g) || []).length === 1,
+      groupInfo.text.slice(0, 220));
+
+    // 点击真实分组折叠按钮收起「正在做」
+    await evalJs(cdp, 'document.querySelector(\'[data-group-toggle="doing"]\').click(); "ok"');
     await wait(300);
-    const detailHtml = await evalJs(cdp, 'document.querySelector(\'[data-role="task-card"] .detail\') ? document.querySelector(\'[data-role="task-card"] .detail\').innerText : ""');
-    check('09 展开步骤已渲染', detailHtml.includes('初始化项目骨架') && detailHtml.includes('回归测试'), detailHtml.slice(0, 120));
-    check('09 展开后出现「收起步骤」', await evalJs(cdp, 'document.body.innerText.includes("收起步骤")'));
+    groupInfo = JSON.parse(await evalJs(cdp, 'JSON.stringify(' + groupStateExpr + ')'));
+    check('09 点击分组按钮后「正在做」收起（aria-expanded=false / is-collapsed / 条目不可见）',
+      groupInfo.found && groupInfo.expanded === 'false' && groupInfo.collapsed === true && groupInfo.visibleCount === 0,
+      JSON.stringify(groupInfo));
+
+    // 再次点击恢复展开
+    await evalJs(cdp, 'document.querySelector(\'[data-group-toggle="doing"]\').click(); "ok"');
+    await wait(300);
+    groupInfo = JSON.parse(await evalJs(cdp, 'JSON.stringify(' + groupStateExpr + ')'));
+    check('09 再次点击后「正在做」恢复展开（aria-expanded=true / 无 is-collapsed / 条目可见）',
+      groupInfo.found && groupInfo.expanded === 'true' && groupInfo.collapsed === false && groupInfo.visibleCount > 0,
+      JSON.stringify(groupInfo));
+
     await shoot(cdp, '09-task-expanded.png');
     await reachability(cdp, '09');
     await shootFull(cdp, '09-task-expanded-full.png');

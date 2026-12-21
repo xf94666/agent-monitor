@@ -68,6 +68,10 @@ try {
   r = guard('pre-push', repo);
   check(r.status === 0, 'feat/b 合并进 feat/a 后 pre-push 放行');
 
+  const hookIndexEnv = { ...process.env, GIT_INDEX_FILE: path.join(repo, '.git', 'index') };
+  r = spawnSync(process.execPath, [GUARD, '--mode=pre-commit'], { cwd: repo, encoding: 'utf8', env: hookIndexEnv });
+  check(r.status === 0 && !r.stderr.includes('未提交改动'), 'hook 注入 GIT_INDEX_FILE 时不误判其他 worktree 为脏');
+
   write(path.join(wtB, 'b.txt'), 'b1 dirty\n');
   r = guard('pre-commit', repo);
   check(r.status === 1, '其他 worktree 有未提交改动时 pre-commit 被拦截');

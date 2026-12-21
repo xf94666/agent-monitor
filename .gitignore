@@ -7,6 +7,7 @@ observations.json
 heartbeat.json
 *.log
 *.png
+!docs/design-history/*.png
 *.tmp
 push.json
 .current-task.json
@@ -17,3 +18,5 @@ runs/
 !android/res/mipmap-*/ic_launcher.png
 android/dist/
 android/server.txt
+doubao-work-plugin/.dbx/
+!doubao-work-plugin/com.doubao/assets/icon.png

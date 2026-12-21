@@ -1,5 +1,5 @@
 param(
-  [string]$Title = "Agent 实时进度"
+  [string]$Title = "任务进度监控程序"
 )
 # Bring the existing monitor window to the foreground (handles hidden / minimized / background states).
 # Output: NOT_FOUND (exit 1) or FOCUSED|<title>|visible=..|iconic=..|fg=True/False (exit 0 when foreground).

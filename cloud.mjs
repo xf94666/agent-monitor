@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Agent 实时进度 · 云端中转服务（手机端在线版）
+// 任务进度监控程序 · 云端中转服务（手机端在线版）
 //
 // 职责（保持零第三方依赖，Node 22 自带模块即可运行）：
 //   1. 接收本机 monitor.mjs 推送的状态快照（POST /api/v1/ingest，凭共享同步密钥）
@@ -34,6 +34,29 @@ const MOBILE_FILE = path.join(DIR, 'mobile.html');
 const MAX_BODY = 4 * 1024 * 1024; // 4MB 足够容纳全部任务快照
 const VERIFY_CACHE_MS = 5000;
 let lastSeenAt = 0;
+
+// ── 电脑端在线判定 ───────────────────────────────────────────
+// 默认阈值 60000ms（60 秒）：覆盖本机 monitor 约 20s 一次的心跳/推送间隔，外加网络抖动、排队与进程余量。
+// 环境变量 MONITOR_DESKTOP_ONLINE_TIMEOUT_MS 可覆盖，格式约定：
+//   · 纯正整数（如 "2500"）→ 按毫秒解析；
+//   · 数字 + 小写 s 后缀（如 "2s"）→ 按秒解析（=2000ms），便于测试快速驱动；
+//   · 非法/非正值一律回退默认值，不抛错。
+const DEFAULT_DESKTOP_ONLINE_TIMEOUT_MS = 60000;
+function resolveDesktopOnlineTimeoutMs() {
+  const raw = String(process.env.MONITOR_DESKTOP_ONLINE_TIMEOUT_MS || '').trim();
+  if (!raw) return DEFAULT_DESKTOP_ONLINE_TIMEOUT_MS;
+  let ms = 0;
+  const secMatch = raw.match(/^(\d+)\s*s$/i);
+  if (secMatch) ms = Number(secMatch[1]) * 1000;
+  else if (/^\d+$/.test(raw)) ms = Number(raw);
+  return Number.isFinite(ms) && ms > 0 ? ms : DEFAULT_DESKTOP_ONLINE_TIMEOUT_MS;
+}
+const DESKTOP_ONLINE_TIMEOUT_MS = resolveDesktopOnlineTimeoutMs();
+
+// 在线 = 有过记录（lastSeenAt>0）且距上次心跳/推送未超过阈值；云刚启动无记录时为 false。
+function desktopOnlineAt(now = Date.now()) {
+  return lastSeenAt > 0 && now - lastSeenAt <= DESKTOP_ONLINE_TIMEOUT_MS;
+}
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -521,6 +544,8 @@ function applyDelta(body) {
 }
 
 loadStore();
+// 从持久化状态恢复最后在线时间（无记录时保持 0）；后续心跳/推送继续刷新。
+lastSeenAt = store.receivedAt > 0 ? store.receivedAt : 0;
 if (!fs.existsSync(TOMBSTONES_FILE)) {
   try { persistTombstones(); } catch (e) {}
 }
@@ -608,6 +633,7 @@ async function handle(req, res) {
       hasState: hasStoreData(),
       stateAt: store.receivedAt || 0,
       lastSeenAt: lastSeenAt || 0,
+      desktopOnline: desktopOnlineAt(),
       taskCount: store.tasks.size,
       rev: store.rev,
       epoch: store.epoch,
@@ -720,7 +746,11 @@ async function handle(req, res) {
     if (!user) return sendJson(res, 401, { ok: false, error: '请先登录', code: 'unauthorized' });
     const userInfo = { id: user.id, name: user.name, role: user.role, mustChangePassword: !!user.mustChangePassword };
     const now = Date.now();
-    const etag = '"' + store.epoch + '-' + store.rev + '"';
+    const desktopOnline = desktopOnlineAt(now);
+    // ETag 除 epoch/rev 外，纳入在线状态位与 lastSeenAt：
+    // 断线导致在线翻转、或心跳/推送刷新 lastSeenAt 后，旧 If-None-Match 不再命中 304，
+    // 手机端必须拿到携带新 desktopOnline/lastSeenAt 的 200；状态未变时仍可 304。
+    const etag = '"' + [store.epoch, store.rev, desktopOnline ? 1 : 0, lastSeenAt || 0].join('-') + '"';
     const headers = { 'ETag': etag, 'X-Monitor-Rev': String(store.rev), 'X-Monitor-Epoch': store.epoch };
     const inm = String(req.headers['if-none-match'] || '').trim();
     const inmMatch = !!inm && inm.split(',').some((tag) => {
@@ -734,6 +764,7 @@ async function handle(req, res) {
       serverTime: now,
       syncedAt: store.receivedAt || 0,
       lastSeenAt: lastSeenAt || 0,
+      desktopOnline,
       user: userInfo,
     };
     const sinceRaw = url.searchParams.get('since');
@@ -810,7 +841,7 @@ const server = http.createServer((req, res) => {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   server.listen(PORT, HOST, () => {
-    console.log(`Agent 实时进度云端中转：http://${HOST}:${PORT}`);
+    console.log(`任务进度监控程序云端中转：http://${HOST}:${PORT}`);
     console.log(`  统一账号：${AUTH_URL}（应用标识 ${APP_ID}）`);
     console.log(`  数据目录：${DATA_DIR}`);
     if (!SYNC_KEY) console.warn('  警告：未设置 MONITOR_SYNC_KEY，本机推送将被拒绝');

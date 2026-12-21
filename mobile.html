@@ -8,18 +8,21 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="format-detection" content="telephone=no">
-<title>Agent 实时进度</title>
+<title>任务进度监控程序</title>
 <style>
   :root {
     color-scheme: light;
-    --bg: #F2F4F7; --card: #FFFFFF; --line: #EEF1F4; --divider: #EEF1F4;
-    --title: #111827; --text: #111827; --text-2: #6B7280; --text-3: #6B7280; --faint: #9CA3AF;
-    --accent: #0A84FF; --accent-soft: #E8F3FF;
-    --green: #12B76A; --green-soft: #E7F7EF;
-    --red: #E5484D; --red-soft: #FFF0F0;
-    --amber: #B4741A; --amber-soft: #FFF4D6;
-    --field-bg: #F9FAFB; --gray-soft: #F2F4F7;
-    --shadow: 0 1px 3px rgba(17, 24, 39, .06), 0 8px 24px rgba(17, 24, 39, .06);
+    /* 与电脑端 index.html 浅色主题 token 对齐 */
+    --bg: #f2f6fa; --card: #FFFFFF; --line: #d9e3ee; --divider: #e4edf5;
+    --title: #152230; --text: #152230; --text-2: #5d7185; --text-3: #5d7185; --faint: #7b90a3;
+    --accent: #0f9f82; --accent2: #2563eb; --accent-soft: #e3f7f2;
+    --green: #059669; --green-soft: #e3f7f2;
+    --blue: #2563eb; --blue-soft: #eaf1fe;
+    --red: #dc2626; --red-soft: #fdecec;
+    --amber: #a86400; --amber-soft: #fff3dc;
+    --ring-done: #059669; --ring-doing: #2563eb; --ring-blocked: #dc2626; --ring-pending: #eab308;
+    --field-bg: #f7fafc; --gray-soft: #eef4fa; --panel2: #f7fafc;
+    --shadow: 0 12px 30px rgba(22, 50, 80, .08);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
@@ -76,7 +79,7 @@
   }
   .login-card .foot { margin: 18px 0 0; text-align: center; color: var(--text-2); font-size: 12.5px; }
   .status { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; font-size: 12.5px; color: var(--text-2); }
-  .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(18, 183, 106, .15); }
+  .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(5, 150, 105, .15); }
 
   /* ---------- 统一登录过渡卡（05/06/07） ---------- */
   .flow-wrap { min-height: 100dvh; max-width: 460px; margin: 0 auto; padding: 18px 16px 20px; }
@@ -91,7 +94,7 @@
     width: 64px; height: 64px; border-radius: 18px; margin-bottom: 20px;
     display: flex; align-items: center; justify-content: center;
   }
-  .flow-icon.brand-grad { background: linear-gradient(135deg, var(--accent) 0%, #5AC8FF 100%); color: #fff; }
+  .flow-icon.brand-grad { background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%); color: #fff; }
   .flow-icon.brand-soft { background: var(--accent-soft); color: var(--accent); }
   .flow-icon.check { background: var(--green-soft); color: var(--green); }
   .flow-icon svg { width: 30px; height: 30px; }
@@ -145,7 +148,7 @@
     width: 100%; border: none; border-radius: 14px; font-size: 16px; font-weight: 600; cursor: pointer;
     display: flex; align-items: center; justify-content: center; min-height: 44px;
   }
-  .flow-actions .btn-primary { height: 52px; background: var(--accent); color: #fff; box-shadow: 0 6px 14px rgba(10, 132, 255, .26); }
+  .flow-actions .btn-primary { height: 52px; background: var(--accent); color: #fff; box-shadow: 0 6px 14px rgba(15, 159, 130, .22); }
   .flow-actions .btn-secondary { min-height: 48px; background: var(--card); color: var(--text-2); border: 1px solid var(--line); font-weight: 500; }
   .flow-foot { font-size: 12.5px; color: var(--text-2); line-height: 1.5; margin: 14px 0 0; text-align: center; }
 
@@ -159,13 +162,16 @@
   #listSummary { font-size: 12px; color: var(--faint); }
   #list { display: flex; flex-direction: column; gap: 8px; }
   .header { position: relative; margin-bottom: 2px; }
-  .header h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; color: var(--title); }
+  .header h1 { margin: 0; font-size: 23px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; color: var(--title); padding-right: 84px; overflow-wrap: anywhere; }
   .status-line { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--text-2); }
   .header-stats { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; color: var(--text-3); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
-  .dot.ok { background: var(--green); box-shadow: 0 0 0 3px rgba(18, 183, 106, .16); }
+  .dot.ok { background: var(--green); box-shadow: 0 0 0 3px rgba(5, 150, 105, .16); }
   .dot.off { background: var(--red); }
-  .dot.doing { background: var(--accent); box-shadow: none; }
+  .dot.offline { background: var(--red); box-shadow: 0 0 0 3px rgba(220, 38, 38, .16); }
+  .status-line.offline { color: var(--red); font-weight: 700; }
+  .status-line.offline #syncText { color: var(--red); font-weight: 700; }
+  .dot.doing { background: var(--ring-doing); box-shadow: none; }
   .dot.err { background: var(--red); box-shadow: none; }
   .dot.wait { background: var(--amber); box-shadow: none; }
   .logout {
@@ -173,78 +179,126 @@
     display: flex; align-items: center; justify-content: center;
     font-size: 13px; color: var(--text-3); background: transparent; border: none; cursor: pointer;
   }
+  .header-refresh {
+    position: absolute; top: 0; right: 0; min-width: 76px; min-height: 44px; padding: 0 12px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--accent);
+    font-size: 13px; font-weight: 700; line-height: 1; cursor: pointer;
+    box-shadow: 0 1px 2px rgba(17, 24, 39, .04); -webkit-tap-highlight-color: transparent;
+  }
+  .header-refresh:active { background: var(--accent-soft); }
+  .header-refresh:disabled { opacity: .55; cursor: default; }
   .banner { margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--amber-soft); color: var(--amber); font-size: 13px; text-align: center; }
 
-  /* ---------- 整体进度概览卡 ---------- */
-  .overview-card { background: var(--card); border-radius: 22px; padding: 12px 14px; box-shadow: var(--shadow); }
-  .ov-header { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
-  .ov-eyebrow { font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
-  .ov-header .pill { margin-left: auto; height: 22px; font-size: 12px; }
-  .ov-title { margin: 2px 0 6px; font-size: 16.5px; line-height: 1.35; font-weight: 700; color: var(--title); overflow-wrap: anywhere; }
-  .ov-tasks-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 11.5px; color: var(--faint); }
-  .ov-tasks-head b { font-size: 12px; font-weight: 700; color: var(--text-2); }
-  .ov-tasks { display: flex; gap: 6px; margin: 0 0 10px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
-  .ov-tasks::-webkit-scrollbar { display: none; }
-  .ov-task {
-    flex: 0 0 124px; min-width: 0; min-height: 44px; padding: 6px 9px;
-    border: 1px solid var(--line); border-radius: 12px; background: var(--field-bg);
-    color: var(--text-2); font-size: 12px; font-weight: 600; text-align: left; cursor: pointer;
-    display: flex; align-items: center; gap: 6px;
+  /* ---------- 整体进度概览卡 / 手机横滑 ---------- */
+  .overview-col { min-width: 0; }
+  #overview {
+    display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden;
+    scroll-snap-type: x mandatory; scroll-padding: 0 18px; -webkit-overflow-scrolling: touch;
+    padding: 2px 18px 8px; margin: 0; position: relative;
+    scrollbar-width: none; overscroll-behavior-x: contain;
   }
-  .ov-task-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--faint); }
-  .ov-task-dot.running, .ov-task-dot.planning, .ov-task-dot.completing { background: var(--accent); }
-  .ov-task-dot.completed { background: var(--green); }
-  .ov-task-dot.stalled, .ov-task-dot.error { background: var(--red); }
-  .ov-task-dot.waiting, .ov-task-dot.pending, .ov-task-dot.noprogress { background: var(--amber); }
-  .ov-task .ov-task-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ov-task .ov-task-pct { flex: none; font-size: 11px; color: var(--faint); }
-  .ov-task.active { background: var(--accent-soft); border-color: rgba(10, 132, 255, .35); color: var(--accent); }
-  .ov-task.active .ov-task-pct { color: var(--accent); }
-  .overview-row1 { display: flex; align-items: center; gap: 14px; }
-  .metric-col { flex: 1; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-  .metric-label { font-size: 13px; color: var(--text-2); }
-  .metric-value { font-size: 22px; font-weight: 700; line-height: 1.15; word-break: break-word; color: var(--title); }
-  .metric-value.remaining { color: var(--green); }
+  #overview::-webkit-scrollbar { display: none; }
+  #overview.is-empty { display: block; padding: 0; }
+  .ov-slide {
+    flex: 0 0 calc(100vw - 72px); min-width: 0; max-width: 560px;
+    scroll-snap-align: center; scroll-snap-stop: always;
+  }
+  .overview-card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 14px; box-shadow: var(--shadow); min-height: 100%;
+  }
+  .ov-header { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+  .ov-eyebrow { flex: none; font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
+  .ov-workspace { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 4px; overflow: hidden; white-space: nowrap; font-size: 11.5px; color: var(--text-2); }
+  .ov-workspace .src-app { flex: none; }
+  .ov-workspace .ws-sep { flex: none; color: var(--faint); }
+  .ov-workspace .ws-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .src-app { font-size: 10.5px; color: var(--faint); }
+  .ov-header .pill { margin-left: auto; height: 22px; font-size: 12px; }
+  .ov-title { margin: 2px 0 8px; font-size: 16.5px; line-height: 1.35; font-weight: 700; color: var(--title); overflow-wrap: anywhere; }
+  .overview-row1 { display: flex; align-items: center; gap: 10px; }
+  .ov-kpis { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, .96fr) minmax(0, 1.18fr); gap: 6px 8px; }
+  .metric-col { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .metric-label { font-size: 11.5px; color: var(--text-2); white-space: nowrap; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .metric-value { font-size: 15.5px; font-weight: 800; line-height: 1.25; word-break: normal; overflow-wrap: anywhere; color: var(--title); font-variant-numeric: tabular-nums; }
+  .metric-value .nu { white-space: nowrap; }
+  .metric-value.remaining { color: var(--accent); }
   .ring {
-    position: relative; width: 68px; height: 68px; border-radius: 50%; flex-shrink: 0;
+    position: relative; width: 64px; height: 64px; border-radius: 50%; flex-shrink: 0;
     background: conic-gradient(var(--gray-soft) 0 100%);
   }
   .ring-inner {
-    position: absolute; inset: 7px; background: #fff; border-radius: 50%;
+    position: absolute; inset: 6px; background: var(--card); border-radius: 50%;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
   }
-  .ring-pct { font-size: 19px; font-weight: 700; line-height: 1.1; color: var(--title); }
-  .ring-label { font-size: 11px; color: var(--text-2); margin-top: 2px; }
+  .ring-pct { font-size: 17px; font-weight: 800; line-height: 1.1; color: var(--title); font-variant-numeric: tabular-nums; }
+  .ring-label { font-size: 10px; color: var(--text-2); margin-top: 1px; }
   .overview-row2 { margin-top: 8px; }
+  .ov-agents { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; color: var(--text-2); font-size: 12.5px; }
+  .ov-agents .agent-chip { font-size: 11.5px; }
+  .ov-upd { margin-top: 6px; font-size: 11.5px; color: var(--text-2); }
   .metric-total-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .total-label { font-size: 13px; color: var(--text-2); }
   .confidence {
-    display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 11px;
-    background: var(--amber-soft); color: var(--amber); font-size: 12.5px; font-weight: 600;
+    display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 9px;
+    background: var(--amber-soft); color: var(--amber); font-size: 10.5px; font-weight: 600;
   }
   .total-value { font-size: 17px; font-weight: 700; color: var(--title); }
-  .segment-bar { display: flex; height: 7px; border-radius: 4px; overflow: hidden; margin-top: 8px; background: var(--line); }
+  .segment-bar { display: flex; height: 7px; border-radius: 4px; overflow: hidden; margin-top: 10px; background: var(--line); }
   .segment-bar > i { display: block; height: 100%; }
-  .seg-done { background: var(--green); }
-  .seg-doing { background: var(--accent); }
-  .seg-blocked { background: var(--red); }
-  .seg-pending { background: var(--amber); }
-  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; margin-top: 8px; }
-  .legend-item { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-2); min-width: 0; }
+  .seg-done { background: var(--ring-done); }
+  .seg-doing { background: var(--ring-doing); }
+  .seg-blocked { background: var(--ring-blocked); }
+  .seg-pending { background: var(--ring-pending); }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin-top: 8px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-2); min-width: 0; line-height: 1.4; word-break: keep-all; }
+  .legend-item b { white-space: nowrap; }
   .legend-dot { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
-  .legend-dot.done { background: var(--green); }
-  .legend-dot.doing { background: var(--accent); }
-  .legend-dot.blocked { background: var(--red); }
-  .legend-dot.pending { background: var(--amber); }
+  .legend-dot.done { background: var(--ring-done); }
+  .legend-dot.doing { background: var(--ring-doing); }
+  .legend-dot.blocked { background: var(--ring-blocked); }
+  .legend-dot.pending { background: var(--ring-pending); }
   .legend-item b { font-weight: 600; }
   .ov-empty { font-size: 15px; font-weight: 600; color: var(--text-2); text-align: center; padding: 8px 0 2px; }
   .ov-empty-sub { font-size: 13px; color: var(--faint); text-align: center; padding: 2px 0 8px; }
+
+  /* 手机分页指示 */
+  .pager { display: flex; align-items: center; justify-content: center; gap: 0; min-height: 44px; margin-top: 2px; }
+  .pager-dot {
+    width: 28px; height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .pager-dot::before {
+    content: ''; width: 6px; height: 6px; border-radius: 999px; background: #c6d3e0; transition: width .18s ease, background .18s ease;
+  }
+  .pager-dot.active::before { width: 18px; background: var(--accent); }
+  .pager-text { margin-left: 7px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+  /* ---------- 最近已完成任务（最多 10 个，可收起/展开） ---------- */
+  .completed-col { min-width: 0; }
+  .completed-head {
+    width: 100%; display: flex; align-items: center; gap: 8px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px;
+    font: inherit; color: var(--title); cursor: pointer;
+  }
+  .completed-title { font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .completed-count { margin-left: auto; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+  .completed-chevron { color: var(--text-2); flex: none; }
+  .completed-items { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .completed-item {
+    display: flex; flex-direction: column; gap: 2px; text-align: left; background: var(--card);
+    border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; font: inherit; cursor: pointer;
+  }
+  .completed-item.active { border-color: var(--accent); background: var(--accent-soft); }
+  .completed-item-title { font-size: 14px; font-weight: 600; color: var(--title); overflow-wrap: anywhere; }
+  .completed-item-sub { font-size: 12px; color: var(--text-2); white-space: nowrap; }
 
   /* ---------- 任务卡 ---------- */
   .card { background: var(--card); border-radius: 18px; padding: 12px 14px; box-shadow: var(--shadow); }
   .card-top { display: flex; align-items: center; gap: 8px; }
   .pill { display: inline-flex; align-items: center; height: 24px; padding: 0 11px; border-radius: 12px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-  .pill-running { background: var(--accent-soft); color: var(--accent); }
+  .pill-running { background: var(--blue-soft); color: var(--blue); }
   .pill-stalled, .pill-err { background: var(--red-soft); color: var(--red); }
   .pill-done { background: var(--green-soft); color: var(--green); }
   .pill-wait { background: var(--amber-soft); color: var(--amber); }
@@ -266,6 +320,13 @@
   .doing-box { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
   .doing-line { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.45; }
   .agent { flex: none; padding: 1px 7px; border-radius: 6px; background: var(--gray-soft); border: 1px solid var(--line); color: var(--accent); font-size: 11.5px; font-weight: 600; }
+  .agent-summary { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; color: var(--text-2); font-size: 12.5px; }
+  .agent-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px; border-radius: 8px; background: var(--gray-soft); border: 1px solid var(--line); color: var(--text-2); font-size: 12px; }
+  .agent-chip b { color: var(--text); font-weight: 600; }
+  .agent-chip.completed { background: var(--green-soft); border-color: transparent; color: var(--green); }
+  .agent-chip.completed b { color: var(--green); }
+  .agent-chip.waiting { background: var(--amber-soft); border-color: transparent; color: var(--amber); }
+  .agent-chip.waiting b { color: var(--amber); }
   .doing-line .note { display: block; color: var(--text-2); font-size: 12.5px; }
   .blocked-box { margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: var(--red-soft); color: var(--red); font-size: 13px; }
 
@@ -314,7 +375,7 @@
     background: var(--card); border-radius: 22px; box-shadow: var(--shadow);
     padding: 38px 24px 28px; display: flex; flex-direction: column; align-items: center;
   }
-  .empty-icon { width: 64px; height: 64px; border-radius: 20px; background: var(--accent-soft); display: flex; align-items: center; justify-content: center; margin-bottom: 20px; }
+  .empty-icon { width: 64px; height: 64px; border-radius: 20px; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; margin-bottom: 20px; }
   .empty-icon svg { width: 32px; height: 32px; }
   .empty-title { font-size: 20px; font-weight: 700; line-height: 1.3; color: var(--title); margin: 0; }
   .empty-desc { font-size: 14px; line-height: 1.5; color: var(--text-2); margin: 10px 0 0; text-align: center; max-width: 300px; }
@@ -383,11 +444,21 @@
   .me-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .me-row-title { font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--title); }
   .me-row-sub { font-size: 12.5px; line-height: 1.35; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* 检查更新结果可能较长（如网页版提示），允许完整换行显示 */
+  #updateStatus { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
   .me-chevron { width: 18px; height: 18px; flex: none; color: var(--faint); }
   .me-row.danger .me-row-title { color: var(--red); }
   .me-row.danger .me-row-icon { background: var(--red-soft); color: var(--red); }
   .me-row.danger .me-chevron { color: var(--red); opacity: .55; }
   .me-foot { margin: 4px 0 0; text-align: center; font-size: 12px; line-height: 1.5; color: var(--faint); }
+  /* 全局轻提示：浮于底部导航之上，不拦截点击，不产生横向溢出 */
+  .app-toast {
+    position: fixed; left: 12px; right: 12px; bottom: calc(88px + env(safe-area-inset-bottom));
+    z-index: 50; margin: 0 auto; width: fit-content; max-width: calc(100vw - 24px);
+    padding: 11px 16px; border-radius: 14px; background: rgba(21, 34, 48, .92); color: #fff;
+    font-size: 13.5px; line-height: 1.45; text-align: center; pointer-events: none;
+    box-shadow: 0 10px 26px rgba(17, 24, 39, .22); overflow-wrap: anywhere; word-break: break-word;
+  }
   .tabbar {
     position: relative; flex: none; z-index: 2;
     display: flex; gap: 8px; padding: 4px 16px 6px;
@@ -401,6 +472,152 @@
   .tab-item svg { width: 22px; height: 22px; }
   .tab-item.active { color: var(--accent); background: var(--accent-soft); }
 
+  /* ---------- 平板左列：所有任务精简概览面板 ---------- */
+  .rail-col { display: none; min-width: 0; }
+  .rail-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 2px 2px 10px; }
+  .rail-head h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
+  #railSummary { font-size: 12px; color: var(--text-2); }
+  #taskRail { display: flex; flex-direction: column; gap: 8px; }
+  .rail-item {
+    width: 100%; min-height: 76px; padding: 10px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--card); color: var(--text); text-align: left; cursor: pointer;
+    display: flex; align-items: center; gap: 10px;
+    box-shadow: 0 1px 2px rgba(22, 50, 80, .04); transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+  }
+  .rail-item:hover { border-color: #b9cde0; }
+  .rail-item.active { border-color: var(--accent); background: #f4fcf9; box-shadow: 0 0 0 2px rgba(15, 159, 130, .12); }
+  .rail-ring {
+    position: relative; width: 46px; height: 46px; border-radius: 50%; flex: none;
+    display: grid; place-items: center; background: conic-gradient(var(--gray-soft) 0 100%);
+  }
+  .rail-ring i {
+    position: relative; width: 34px; height: 34px; border-radius: 50%; background: var(--card);
+    display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 800; color: var(--title);
+  }
+  .rail-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .rail-title { font-size: 13.5px; font-weight: 700; line-height: 1.35; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .rail-sub { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-2); }
+  .rail-used { white-space: nowrap; }
+  .rail-remain { font-size: 12px; font-weight: 700; color: var(--accent); }
+  .pill-mini { height: 20px; padding: 0 7px; font-size: 11px; border-radius: 10px; }
+  .rail-empty { padding: 24px 12px; text-align: center; font-size: 13px; color: var(--text-2); border: 1px dashed var(--line); border-radius: 12px; }
+
+  /* ---------- 任务详情（平板右侧 / 手机下半部分共用） ---------- */
+  .detail-col, #list, #detail { min-width: 0; }
+  .detail-card { display: flex; flex-direction: column; }
+  .td-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .td-title-wrap { min-width: 0; }
+  .td-title { margin: 0; font-size: 19px; font-weight: 750; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+  .td-meta { margin-top: 4px; font-size: 12px; color: var(--text-2); }
+  .td-hero { display: flex; align-items: center; gap: 16px; margin-top: 14px; }
+  .td-kpis { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 14px; }
+  .td-kpi { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .td-kpi-label { font-size: 11.5px; color: var(--text-2); letter-spacing: .2px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .td-kpi-val { font-size: 22px; font-weight: 800; line-height: 1.18; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .td-kpi-remain .td-kpi-val { color: var(--accent); }
+  .td-ring { position: relative; width: 84px; height: 84px; border-radius: 50%; flex: none; background: conic-gradient(var(--gray-soft) 0 100%); }
+  .td-ring-inner { position: absolute; inset: 8px; border-radius: 50%; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .td-ring-inner b { font-size: 21px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .td-ring-inner span { font-size: 10px; color: var(--text-2); margin-top: 2px; }
+  .td-progress { margin-top: 10px; }
+  .td-summary { margin: 10px 0 0; font-size: 12.5px; color: var(--text-2); line-height: 1.55; }
+  .td-agents { margin-top: 10px; }
+  .td-agents .agent-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .td-agents .agent-chip { font-size: 12px; }
+  .status-grid { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 14px; align-items: start; }
+  .status-col { min-width: 0; display: flex; flex-direction: column; }
+  .pgroup-head {
+    width: 100%; min-height: 44px; padding: 0; margin: 0; border: 0; background: transparent;
+    display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer;
+    font-size: 13px; font-weight: 700; color: var(--text-2);
+  }
+  .pgroup-head .pg-title { flex: 1; min-width: 0; }
+  .pgroup-head em {
+    font-style: normal; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line); color: var(--text-2);
+  }
+  .pgroup-head .pg-chevron { width: 16px; text-align: center; font-size: 12px; color: var(--faint); transition: transform .18s ease; }
+  .status-col.done .pgroup-head .pg-title { color: var(--ring-done); }
+  .status-col.doing .pgroup-head .pg-title { color: var(--ring-doing); }
+  .status-col.wait .pgroup-head .pg-title { color: var(--warn); }
+  .status-col.is-collapsed .pgroup-head .pg-chevron { transform: rotate(-90deg); }
+  .status-col.is-collapsed ul, .status-col.is-collapsed .pgroup-more { display: none; }
+  .status-col ul { list-style: none; margin: 0; padding: 0 2px 0 0; display: grid; gap: 6px; align-content: start; }
+  .status-col li {
+    display: flex; align-items: flex-start; flex-wrap: wrap; gap: 3px 6px;
+    font-size: 12.5px; line-height: 1.45; padding: 7px 8px; border-radius: 8px;
+    background: #fff; border: 1px solid #e1eaf2; color: #2a3c4e;
+  }
+  .status-col li .who {
+    flex: 0 0 auto; font-size: 10px; padding: 0 5px; border-radius: 5px;
+    background: transparent; color: var(--text-2); border: 1px solid var(--line); line-height: 1.6; font-weight: 500;
+  }
+  .status-col li .flag { flex: 0 0 auto; font-size: 10.5px; padding: 0 6px; border-radius: 5px; line-height: 1.6; font-weight: 700; white-space: nowrap; }
+  .flag.blocked, .flag.call { color: #b42323; background: #fdecec; border: 1px solid #f1b4b4; }
+  .flag.pending { color: #93600f; background: #fff3dc; border: 1px solid #f1c98a; }
+  .status-col li .item-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .status-col li .item-timing { flex: 1 1 100%; font-size: 11px; color: var(--text-2); line-height: 1.45; font-variant-numeric: tabular-nums; }
+  .status-col li .item-timing .t-actual { color: var(--text); font-weight: 700; }
+  .item-timing.over { color: #a86400; font-weight: 700; }
+  .item-timing.over-big { color: #b42323; font-weight: 800; }
+  .status-col li.step-over { background: #fdf1df; border-color: #f1c98a; }
+  .status-col li.step-over.over-big { background: #ffe5e5; border-color: #e07a7a; }
+  .status-col li.empty-li { color: var(--text-2); font-style: italic; background: transparent; border-style: dashed; justify-content: center; font-size: 12px; }
+  .pgroup-more {
+    display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 44px;
+    padding: 0 8px; margin-top: 6px; border: 0; border-top: 1px dashed var(--line); background: transparent;
+    color: var(--accent); font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  .pgroup-more:active { opacity: .72; }
+  .section-title { font-size: 11px; letter-spacing: 1px; color: var(--text-2); text-transform: uppercase; margin: 16px 0 8px; display: flex; align-items: center; gap: 8px; }
+  .section-title::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  .timeline { list-style: none; padding: 0; margin: 0; display: grid; gap: 3px; font-size: 12px; }
+  .timeline li { display: grid; grid-template-columns: 46px 1fr; gap: 8px; align-items: baseline; color: var(--text-2); padding: 3px 0; border-bottom: 1px dashed #e4edf5; }
+  .timeline li:last-child { border-bottom: 0; }
+  .timeline time { color: #7b90a3; font-variant-numeric: tabular-nums; font-size: 11px; }
+  .timeline li.empty-li { display: block; font-style: italic; border-bottom: 0; }
+  .td-history { display: none; }
+  .td-actions .term-row { margin-top: 0; }
+
+  /* ---------- 响应式：小屏手机微调 ---------- */
+  @media (max-width: 360px) {
+    .header h1 { font-size: 21px; padding-right: 76px; }
+    .overview-card { padding: 12px; }
+    .overview-row1 { gap: 6px; }
+    .ov-kpis { gap: 4px 5px; }
+    .metric-value { font-size: 13.5px; }
+    .ring { width: 54px; height: 54px; }
+    .ring-inner { inset: 5px; }
+    .ring-pct { font-size: 14.5px; }
+    .ring-label { font-size: 9px; }
+  }
+
+  /* 手机：下半部分单列折叠分组；各分组默认最多完整显示 4 条，超出组内滚动并提示「还有 N 项 · 展开」 */
+  @media (max-width: 959px) {
+    #detail { display: flex; flex-direction: column; }
+    .detail-card { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
+    .td-head, .td-hero, .td-progress, .td-summary, .td-history { display: none; }
+    .status-grid { margin-top: 0; }
+    .status-col {
+      background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+      padding: 6px 12px 10px; box-shadow: var(--shadow);
+    }
+    .status-col .pgroup-head { padding: 0; margin-bottom: 2px; }
+    .status-col ul { padding-bottom: 2px; }
+    .status-col.is-limited:not(.is-expanded) ul {
+      overflow-y: auto; overscroll-behavior: contain;
+      scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+    }
+    .status-col.is-limited:not(.is-expanded) ul::-webkit-scrollbar { width: 5px; }
+    .status-col.is-limited:not(.is-expanded) ul::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+    .td-actions { margin-top: 2px; }
+  }
+
+  /* 手机保持旧版精简布局：隐藏概览代理标签与“参与代理”区块；平板/桌面保留多代理展示 */
+  @media (max-width: 599px) {
+    .ov-agents, .td-agents { display: none; }
+  }
+
   /* ---------- 响应式：平板竖屏 / 小横屏 ---------- */
   @media (min-width: 600px) {
     #appView {
@@ -410,23 +627,18 @@
     }
     .app { padding: 22px 24px 16px; gap: 12px; }
     .content-grid, .list-col { gap: 12px; }
-    .ov-task { flex-basis: 148px; }
+    .ov-slide { flex-basis: min(560px, calc(100% - 36px)); }
+    .metric-value { font-size: 17px; }
     .me-page { padding: 24px 24px 28px; }
     .who-foot { padding: 10px 24px 22px; }
     .tabbar { padding-left: 24px; padding-right: 24px; }
   }
 
-  /* ---------- 响应式：平板竖屏（双列任务卡） ---------- */
-  @media (min-width: 700px) {
-    #list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; align-items: start; }
-    .empty-card { grid-column: 1 / -1; }
-  }
-
-  /* ---------- 响应式：平板横屏 / 桌面 ---------- */
+  /* ---------- 响应式：平板横屏 / 桌面（左列全部任务概览，右侧完整详情） ---------- */
   @media (min-width: 960px) {
     body { background: #E9EDF3; }
     #appView {
-      max-width: 1200px; flex-direction: row;
+      max-width: 1280px; flex-direction: row;
       border: 0; box-shadow: 0 0 0 1px rgba(17, 24, 39, .04), 0 24px 64px rgba(17, 24, 39, .08);
     }
     .tabbar {
@@ -437,21 +649,44 @@
     }
     .tab-item { flex: none; min-height: 64px; border-radius: 16px; }
     .tab-item svg { width: 24px; height: 24px; }
-    #progressView { flex: 1; min-width: 0; }
-    .app { padding: 22px 28px 20px; gap: 14px; }
-    .header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 18px; }
-    .header h1 { grid-row: 1 / 3; }
-    .status-line { margin-top: 0; justify-content: flex-end; }
-    .header-stats { margin-top: 4px; justify-content: flex-end; }
+    #progressView { flex: 1; min-width: 0; overflow: hidden; }
+    .app { height: 100%; min-height: 0; padding: 20px 24px 16px; gap: 12px; display: flex; flex-direction: column; }
+    .header { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 14px; flex: none; }
+    .header h1 { grid-column: 1; grid-row: 1 / 3; }
+    .status-line { grid-column: 2; grid-row: 1; margin-top: 0; justify-content: flex-end; }
+    .header-stats { grid-column: 2; grid-row: 2; margin-top: 4px; justify-content: flex-end; }
+    .header-refresh { position: static; grid-column: 3; grid-row: 1 / 3; align-self: center; min-height: 44px; }
     .content-grid {
-      display: grid; grid-template-columns: minmax(280px, 330px) minmax(0, 1fr);
-      gap: 18px; align-items: start;
+      flex: 1; min-height: 0; display: grid;
+      grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: stretch;
     }
-    .overview-col { position: sticky; top: 4px; }
-    #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; align-items: start; }
+    .overview-col { display: none; }
+    .completed-col { grid-column: 1 / -1; }
+    .rail-col { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+    .rail-head { flex: none; }
+    #taskRail { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 4px 4px 2px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+    #taskRail::-webkit-scrollbar { width: 6px; }
+    #taskRail::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+    .detail-col { min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+    #list { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 4px 16px 2px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+    #list::-webkit-scrollbar { width: 6px; }
+    #list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+    .detail-card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+      box-shadow: var(--shadow); padding: 18px;
+    }
+    .td-history { display: block; }
+    .status-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+    .status-col { background: var(--panel2, #f7fafc); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px; box-shadow: none; }
+    .pgroup-head { min-height: 0; margin: 0 0 8px; pointer-events: none; font-size: 12.5px; cursor: default; }
+    .pgroup-head .pg-chevron { display: none !important; }
+    .status-col.is-limited:not(.is-expanded) ul { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+    .status-col ul::-webkit-scrollbar { width: 6px; }
+    .status-col ul::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+    .td-actions .term-row { margin-top: 14px; }
     .me-page { padding: 28px 32px 32px; }
     .me-page > * { width: 100%; max-width: 720px; margin-left: auto; margin-right: auto; }
-    .who-foot { padding: 8px 28px 22px; }
+    .who-foot { display: none; }
   }
 </style>
 </head>
@@ -462,14 +697,14 @@
     <div class="brand">
       <div class="brand-icon" aria-hidden="true">
         <svg viewBox="0 0 32 32" fill="none">
-          <rect x="5" y="7" width="22" height="15" rx="3.5" stroke="#0A84FF" stroke-width="2"/>
-          <path d="M16 22v3.5" stroke="#0A84FF" stroke-width="2" stroke-linecap="round"/>
-          <path d="M11 14.5l3-3 3.5 3.5L22 12" stroke="#0A84FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="11" cy="14.5" r="1.6" fill="#0A84FF"/>
-          <circle cx="22" cy="12" r="1.6" fill="#0A84FF"/>
+          <rect x="5" y="7" width="22" height="15" rx="3.5" stroke="currentColor" stroke-width="2"/>
+          <path d="M16 22v3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <path d="M11 14.5l3-3 3.5 3.5L22 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="11" cy="14.5" r="1.6" fill="currentColor"/>
+          <circle cx="22" cy="12" r="1.6" fill="currentColor"/>
         </svg>
       </div>
-      <h1>Agent 实时进度</h1>
+      <h1>任务进度监控程序</h1>
       <p class="sub">登录后查看本机 Agent 的实时进度与状态</p>
     </div>
     <button id="unifiedLoginBtn" class="primary-btn" type="button">
@@ -488,7 +723,7 @@
 </div>
 
 <div id="authFlow" class="flow-wrap" hidden data-state="">
-  <div class="flow-status-line" data-role="status-line"><span class="dot"></span>Agent 实时进度 <span class="sep">·</span> 统一登录</div>
+  <div class="flow-status-line" data-role="status-line"><span class="dot"></span>任务进度监控程序 <span class="sep">·</span> 统一登录</div>
   <section class="flow-card" data-role="auth-flow-card">
     <div id="authFlowIcon" class="flow-icon brand-soft" aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none">
@@ -514,18 +749,24 @@
   <div id="progressView">
     <div class="app">
       <header class="header">
-        <h1>Agent 进度</h1>
+        <h1>任务进度监控程序</h1>
+        <button class="header-refresh" id="headerRefreshBtn" type="button" aria-label="立即刷新任务">↻ 刷新</button>
         <div class="status-line"><span id="syncDot" class="dot"></span><span id="syncText">连接中…</span></div>
         <div class="header-stats" id="headerStats"></div>
       </header>
       <div id="netBanner" class="banner" hidden>网络断开，正在自动重连…</div>
       <div class="content-grid">
+        <aside class="rail-col" aria-label="进行中任务">
+          <div class="rail-head"><h2>进行中任务</h2><span id="railSummary"></span></div>
+          <div id="taskRail" data-role="task-rail"></div>
+        </aside>
         <div class="overview-col">
-          <section id="overview" data-role="overview-card"></section>
+          <section id="overview" data-role="overview-card" aria-label="当前任务概览"></section>
+          <div id="pager" class="pager" data-role="pager" aria-label="任务分页"></div>
         </div>
-        <div class="list-col">
-          <div class="list-heading"><h2>任务列表</h2><span id="listSummary"></span></div>
-          <main id="list"></main>
+        <section class="completed-col" id="completedList" data-role="completed-list" hidden></section>
+        <div class="list-col detail-col" id="detailCol">
+          <main id="list"><div id="detail" data-role="task-detail"></div></main>
         </div>
       </div>
     </div>
@@ -585,7 +826,7 @@
         <span class="me-row-text"><span class="me-row-title">退出登录</span><span class="me-row-sub">清除本机登录状态</span></span>
       </button>
     </section>
-    <p class="me-foot">Agent 实时进度 · 手机端</p>
+    <p class="me-foot">任务进度监控程序 · 手机端</p>
   </div>
 
   <nav class="tabbar" id="tabbar" aria-label="主导航">
@@ -599,6 +840,8 @@
     </button>
   </nav>
 </div>
+
+<div id="appToast" class="app-toast" role="status" aria-live="polite" hidden></div>
 
 <script>
 (function () {
@@ -626,6 +869,11 @@
   var data = null;
   var lastSig = '';
   var selectedTaskId = '';
+  var completedExpanded = false;
+  // 横滑/滚动交互状态：用户手势或惯性滚动期间暂停每秒重绘，避免打断滑动。
+  var ovProgrammatic = false, ovUserActive = false, ovJustSwiped = false, ovScrollTimer = null, ovActiveTimer = null;
+  var railUserActive = false, railActiveTimer = null;
+  var detailUserActive = false, detailActiveTimer = null;
   // 增量同步状态：stateRev/stateEpoch 为 null/空表示旧服务端或尚未拿到完整基线（走全量轮询）。
   var stateRev = null;
   var stateEpoch = '';
@@ -634,7 +882,15 @@
   var confirmTermId = '';
   var terminatingId = '';
   var terminateError = '';
+  var updateChecking = false;
+  var updateCheckTimer = null;
+  var toastTimer = null;
   var failCount = 0;
+  var clockOffsetMs = 0;
+  function syncClock(j) {
+    if (j && Number.isFinite(Number(j.serverTime))) clockOffsetMs = Number(j.serverTime) - Date.now();
+  }
+  function serverNow() { return Date.now() + clockOffsetMs; }
   var pollTimer = null;
   var tickTimer = null;
   var flowTimer = null;
@@ -701,6 +957,55 @@
   }
   function isSupervisorStep(s) {
     return !!(s && (isSupervisorStepRole(s) || isSupervisorName(s.agent)));
+  }
+  var AGENT_STATUS_LABEL = { running: '运行中', completed: '完成', waiting: '等待' };
+  function agentStatusLabel(status) { return AGENT_STATUS_LABEL[status] || (status || ''); }
+  // 合并 t.agents、叶子步骤 agent、t.activeRuns，过滤监督者；返回参与代理列表（含状态/阶段）。
+  function taskAgents(t) {
+    var out = [];
+    var byName = {};
+    function upsert(rec) {
+      if (!rec || !rec.name || isSupervisorName(rec.name)) return;
+      var prev = byName[rec.name];
+      if (prev) {
+        if (rec.status) prev.status = rec.status;
+        if (rec.active) prev.active = true;
+        if (rec.phase != null) prev.phase = rec.phase;
+        if (rec.progress != null) prev.progress = rec.progress;
+        if (rec.current != null) prev.current = rec.current;
+        ['role', 'runId', 'stepId'].forEach(function (k) { if (rec[k] != null && prev[k] == null) prev[k] = rec[k]; });
+      } else {
+        var a = {};
+        ['name', 'role', 'status', 'current', 'phase', 'progress', 'active', 'runId', 'stepId'].forEach(function (k) { if (rec[k] != null) a[k] = rec[k]; });
+        byName[rec.name] = a;
+        out.push(a);
+      }
+    }
+    (Array.isArray(t && t.agents) ? t.agents : []).forEach(upsert);
+    // 叶子步骤代理：按代理聚合状态（有 doing/pending → running；仅 blocked → waiting；全 done → completed）。
+    var stepAgg = {};
+    leafSteps(t).forEach(function (s) {
+      if (isSupervisorStep(s)) return;
+      var k = String(s.agent || '');
+      if (!k) return;
+      if (!stepAgg[k]) stepAgg[k] = { statuses: [], current: '' };
+      stepAgg[k].statuses.push(s.status || 'pending');
+      if (s.title) stepAgg[k].current = s.title;
+    });
+    Object.keys(stepAgg).forEach(function (k) {
+      var st = stepAgg[k].statuses;
+      var hasActive = st.some(function (x) { return x === 'doing' || x === 'pending'; });
+      var status = hasActive ? 'running' : (st.every(function (x) { return x === 'done'; }) ? 'completed' : 'waiting');
+      upsert({ name: k, status: status, current: stepAgg[k].current });
+    });
+    // 活跃心跳代理
+    (Array.isArray(t && t.activeRuns) ? t.activeRuns : []).forEach(function (r) {
+      upsert({
+        name: r.agent, role: r.role, status: 'running', active: true,
+        phase: r.phase, progress: r.progress, runId: r.runId, stepId: r.stepId,
+      });
+    });
+    return out;
   }
 
   // ── 超预估分级（阈值/文案与 index.html 一致）──────────────────────
@@ -830,7 +1135,7 @@
     var t = d + g + b + p;
     if (!(t > 0)) return 'conic-gradient(var(--gray-soft) 0 100%)';
     var a1 = d / t * 100, a2 = a1 + g / t * 100, a3 = a2 + b / t * 100;
-    return 'conic-gradient(var(--green) 0 ' + a1 + '%, var(--accent) ' + a1 + '% ' + a2 + '%, var(--red) ' + a2 + '% ' + a3 + '%, var(--amber) ' + a3 + '% 100%)';
+    return 'conic-gradient(var(--ring-done) 0 ' + a1 + '%, var(--ring-doing) ' + a1 + '% ' + a2 + '%, var(--ring-blocked) ' + a2 + '% ' + a3 + '%, var(--ring-pending) ' + a3 + '% 100%)';
   }
 
   function byUpdatedDesc(a, b) {
@@ -1178,7 +1483,7 @@
     } else if (state === 'fallback') {
       if (badge) { badge.hidden = false; badge.className = 'badge-pill'; badge.textContent = '未检测到统一账号 App · 已自动切换'; }
       if (title) title.textContent = '正在打开网页授权…';
-      if (desc) { desc.hidden = false; desc.textContent = '已自动使用网页授权，无需重复点击，授权后将自动返回 Agent 实时进度。'; }
+      if (desc) { desc.hidden = false; desc.textContent = '已自动使用网页授权，无需重复点击，授权后将自动返回 任务进度监控程序。'; }
       if (steps) { steps.hidden = false; renderFlowSteps('fallback'); }
       if (retry) retry.hidden = false;
       if (enter) enter.hidden = true;
@@ -1310,7 +1615,36 @@
     var dot = $('syncDot');
     if (!dot) return;
     dot.className = 'dot' + (kind ? ' ' + kind : '');
+    var line = dot.closest && dot.closest('.status-line');
+    if (line) line.className = 'status-line' + (kind === 'offline' ? ' offline' : '');
     $('syncText').textContent = text;
+  }
+  // 云端 desktopOnline 为布尔时直接采信；旧服务端没有该字段时按 lastSeenAt 新鲜度（60 秒）回退判定。
+  function resolveOnline(j, n) {
+    if (j && typeof j.desktopOnline === 'boolean') return j.desktopOnline;
+    return !!(j && j.lastSeenAt > 0 && n - Number(j.lastSeenAt) <= 60000);
+  }
+  // 顶栏连接文案（lastSeenAt = 本机推送心跳时间）与底部账号文案（syncedAt = 快照内容最后变化时间）。
+  // 内部渲染与测试共用同一函数；旧 syncedAt 不影响“已连接”判定。
+  function syncText(j, now) {
+    var n = Number.isFinite(Number(now)) ? Number(now) : serverNow();
+    var u = (j && j.user) || user || {};
+    var syncedAt = j && j.syncedAt;
+    var lastSeenAt = j && j.lastSeenAt;
+    var online = resolveOnline(j, n);
+    var who = (u.name ? '当前账号：' + u.name + ' · ' : '') + (syncedAt ? '数据最后变化于 ' + rel(syncedAt, n) : '');
+    var sync, kind;
+    if (online) {
+      kind = 'ok';
+      sync = '已连接' + (lastSeenAt ? ' · 最近在线 ' + rel(lastSeenAt, n) : '');
+    } else if (lastSeenAt > 0) {
+      kind = 'offline';
+      sync = '电脑端未运行 · 最近在线 ' + rel(lastSeenAt, n);
+    } else {
+      kind = 'offline';
+      sync = '电脑端未连接';
+    }
+    return { who: who, sync: sync, online: online, kind: kind };
   }
 
   function stepTimingHtml(s, now) {
@@ -1327,63 +1661,28 @@
     return '<span class="item-timing ' + ov + '">' + esc(parts.join(' · ')) + '</span>';
   }
 
-  // ── 概览卡渲染（当前查看任务 + 最近任务切换 + 统一时间模型）──────────────
-  function renderOverview(t, now, serverTime, tasks, primary) {
-    var box = $('overview');
-    if (!box) return;
-    box.dataset.role = 'overview-card';
-    if (!t) {
-      box.innerHTML = '<div class="ov-empty">暂无任务</div><div class="ov-empty-sub">等待任务数据同步</div>';
-      return;
+  // ── 概览卡渲染（手机横滑：当前任务 + 最近任务；分页指示）──────────────
+  function overviewSlidesFor(t, now, tasks, primary) {
+    var list;
+    if (Array.isArray(tasks) && tasks.length) {
+      list = overviewTaskList(tasks, primary || pickPrimaryTask(tasks, now) || t);
+      var found = false;
+      for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(t.id)) { found = true; break; }
+      if (!found) list.unshift(t);
+    } else {
+      list = [t];
     }
-    var prevTasks = box.querySelector && box.querySelector('.ov-tasks');
-    var prevScroll = prevTasks ? prevTasks.scrollLeft : 0;
-    var stalled = isStalledTask(t, now);
-    var noProg = isNoProgressTask(t);
-    var st = STATUS[t.status] || [t.status || '未知', 'pill-plan'];
-    var model = computeTimeModel(t, { leaves: leafSteps(t) }, now, serverTime);
+    return list;
+  }
+  function ringPctText(model) { return model.pct == null ? '—' : model.pct + '%'; }
+  function valueHtml(s) {
+    return esc(s).replace(/(\d+)\s+(分|秒|小时)/g, function (_, n, u) { return '<span class="nu">' + n + ' ' + u + '</span>'; });
+  }
+  function overviewSegsHtml(model) {
     var segs = model.segs;
     var segTotal = Math.max(0, segs.doneMs + segs.doingMs + segs.blockedMs + segs.pendingMs);
     var w = function (v) { return segTotal > 0 ? Math.round(v / segTotal * 1000) / 10 : 0; };
-    var pct = model.pct == null ? '—' : model.pct + '%';
-    var used = fmtDuration(model.elapsedMs);
-    var remain = model.remainingMs == null ? '—' : '还剩 ' + fmtLeftMin(model.remainingMs);
-    var total = model.totalMs == null ? '—' : '共 ' + fmtLeftMin(model.totalMs);
-
     var html = '';
-    html += '<div class="ov-header"><span class="ov-eyebrow">当前任务</span>';
-    html += '<span class="pill ' + (stalled ? 'pill-stalled' : noProg ? 'pill-wait' : st[1]) + '" data-role="ov-status">' + esc(stalled ? '已中断' : noProg ? '长时间无进展' : st[0]) + '</span></div>';
-    html += '<h2 class="ov-title" data-role="ov-title">' + esc(t.title || '（无标题）') + '</h2>';
-    if (Array.isArray(tasks) && tasks.length > 1) {
-      var recent = overviewTaskList(tasks, primary || pickPrimaryTask(tasks, now) || t);
-      html += '<div class="ov-tasks-head"><b>最近任务</b><span>点选切换</span></div>';
-      html += '<div class="ov-tasks" role="tablist" aria-label="最近任务" data-role="ov-tasks">';
-      recent.forEach(function (x) {
-        var xStalled = isStalledTask(x, now);
-        var xNoProg = isNoProgressTask(x);
-        var xp = taskPercent(x);
-        var active = String(x.id) === String(t.id);
-        var dotClass = xStalled ? 'stalled' : xNoProg ? 'noprogress' : (x.status || 'pending');
-        html += '<button type="button" class="ov-task' + (active ? ' active' : '') + '" data-ov-task="' + esc(x.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(x.title || '（无标题）') + '">';
-        html += '<span class="ov-task-dot ' + esc(dotClass) + '"></span>';
-        html += '<span class="ov-task-name">' + esc(x.title || '（无标题）') + '</span>';
-        html += '<span class="ov-task-pct">' + (xp == null ? '—' : xp + '%') + '</span></button>';
-      });
-      html += '</div>';
-    }
-    html += '<div class="overview-row1">';
-    html += '<div class="metric-col" data-role="metric-used"><span class="metric-label">已用</span><span class="metric-value" data-role="metric-used-value">' + esc(used) + '</span></div>';
-    html += '<div class="metric-col" data-role="metric-remaining"><span class="metric-label">剩余时间</span><span class="metric-value remaining" data-role="metric-remaining-value">' + esc(remain) + '</span></div>';
-    html += '<div class="ring" data-role="progress-ring" data-pct="' + esc(model.pct == null ? '' : model.pct) + '" data-elapsed-ms="' + Math.round(model.elapsedMs) + '" data-remaining-ms="' + (model.remainingMs == null ? '' : Math.round(model.remainingMs)) + '" data-total-ms="' + (model.totalMs == null ? '' : Math.round(model.totalMs)) + '" style="background:' + ringBgSegs(segs) + '">';
-    html += '<div class="ring-inner"><span class="ring-pct">' + esc(pct) + '</span><span class="ring-label">已完成</span></div></div>';
-    html += '</div>';
-
-    html += '<div class="overview-row2">';
-    html += '<div class="metric-total-line" data-role="metric-total">';
-    html += '<span class="total-label">预估总用时</span>';
-    if (model.lowConf) html += '<span class="confidence" data-role="low-confidence">低置信</span>';
-    html += '<span class="total-value" data-role="metric-total-value">' + esc(total) + '</span>';
-    html += '</div>';
     html += '<div class="segment-bar" data-role="segment-bar">';
     html += '<i class="seg-done" data-role="seg-done" style="width:' + w(segs.doneMs) + '%"></i>';
     html += '<i class="seg-doing" data-role="seg-doing" style="width:' + w(segs.doingMs) + '%"></i>';
@@ -1396,14 +1695,110 @@
     html += '<div class="legend-item" data-role="legend-blocked" data-ms="' + Math.round(model.blockedMs) + '"><span class="legend-dot blocked"></span>阻塞 <b>' + esc(fmtLeftMin(model.blockedMs)) + '</b></div>';
     html += '<div class="legend-item" data-role="legend-pending" data-ms="' + Math.round(model.pendingMs) + '"><span class="legend-dot pending"></span>待做 <b>' + esc(fmtLeftMin(model.pendingMs)) + '</b></div>';
     html += '</div>';
+    return html;
+  }
+  function sourceWorkspaceHtml(t) {
+    var app = String(t.sourceApp || '').trim();
+    var ws = String(t.project || t.conversation || '').trim();
+    var html = '';
+    if (app) html += '<span class="src-app">' + esc(app) + '</span>';
+    if (app && ws) html += '<span class="ws-sep">·</span>';
+    if (ws) html += '<span class="ws-name">' + esc(ws) + '</span>';
+    return html;
+  }
+  function overviewSlideHtml(x, now, serverTime, active) {
+    var stalled = isStalledTask(x, now);
+    var noProg = isNoProgressTask(x);
+    var st = STATUS[x.status] || [x.status || '未知', 'pill-plan'];
+    var model = computeTimeModel(x, { leaves: leafSteps(x) }, now, serverTime);
+    var pct = ringPctText(model);
+    var used = fmtDuration(model.elapsedMs);
+    var remain = model.remainingMs == null ? '—' : '还剩 ' + fmtLeftMin(model.remainingMs);
+    var total = model.totalMs == null ? '—' : '共 ' + fmtLeftMin(model.totalMs);
+    var isDone = x.status === 'completed';
+    var html = '';
+    html += '<article class="ov-slide overview-card' + (active ? ' is-active' : '') + '" data-role="task-card" data-id="' + esc(x.id) + '" data-ov-task="' + esc(x.id) + '" data-kind="overview-slide" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(x.title || '（无标题）') + '">';
+    html += '<div class="ov-header"><span class="ov-eyebrow">' + (active ? '当前任务' : '最近任务') + '</span>';
+    var sw = sourceWorkspaceHtml(x);
+    if (sw) html += '<span class="ov-workspace" data-role="ov-workspace">' + sw + '</span>';
+    html += '<span class="pill ' + (stalled ? 'pill-stalled' : noProg ? 'pill-wait' : st[1]) + '" data-role="ov-status">' + esc(stalled ? '已中断' : noProg ? '长时间无进展' : st[0]) + '</span></div>';
+    html += '<h2 class="ov-title" data-role="ov-title">' + esc(x.title || '（无标题）') + '</h2>';
+    html += '<div class="overview-row1"><div class="ov-kpis">';
+    html += '<div class="metric-col" data-role="metric-used"><span class="metric-label">' + (isDone ? '用时' : '已用') + '</span><span class="metric-value" data-role="metric-used-value">' + valueHtml(used) + '</span></div>';
+    html += '<div class="metric-col" data-role="metric-total"><span class="metric-label">' + (isDone ? '实际总用时' : '总用时') + (model.lowConf ? ' <span class="confidence" data-role="low-confidence">低置信</span>' : '') + '</span><span class="metric-value" data-role="metric-total-value">' + valueHtml(total) + '</span></div>';
+    html += '<div class="metric-col" data-role="metric-remaining"><span class="metric-label">' + (isDone ? '剩余' : '剩余时间') + '</span><span class="metric-value remaining" data-role="metric-remaining-value">' + valueHtml(remain) + '</span></div>';
     html += '</div>';
+    html += '<div class="ring" data-role="progress-ring" data-pct="' + esc(model.pct == null ? '' : model.pct) + '" data-elapsed-ms="' + Math.round(model.elapsedMs) + '" data-remaining-ms="' + (model.remainingMs == null ? '' : Math.round(model.remainingMs)) + '" data-total-ms="' + (model.totalMs == null ? '' : Math.round(model.totalMs)) + '" style="background:' + ringBgSegs(model.segs) + '">';
+    html += '<div class="ring-inner"><span class="ring-pct">' + esc(pct) + '</span><span class="ring-label">已完成</span></div></div></div>';
+    html += '<div class="overview-row2">' + overviewSegsHtml(model) + '</div>';
+    var ovAgents = taskAgents(x);
+    if (ovAgents.length) {
+      html += '<div class="ov-agents" data-role="ov-agents"><span class="ov-agents-count">' + ovAgents.length + ' 个代理</span>' + ovAgents.map(function (a) {
+        var label = agentStatusLabel(a.status);
+        var detail = a.phase || a.current || a.progress || '';
+        return '<span class="agent-chip ' + esc(a.status || '') + '"><b>' + esc(a.name) + '</b>' + (label ? ' ' + esc(label) : '') + (detail ? ' · ' + esc(detail) : '') + '</span>';
+      }).join('') + '</div>';
+    }
+    var ovActMs = x.lastActivityAt || x.updatedAt;
+    var ovLedMs = x.fileMtime || x.updatedAt;
+    var ovUpd = [];
+    if (ovActMs) ovUpd.push('最后活动 ' + rel(ovActMs, now));
+    if (ovLedMs) ovUpd.push('台账更新 ' + rel(ovLedMs, now));
+    if (ovUpd.length) html += '<div class="ov-upd" data-role="ov-upd">' + esc(ovUpd.join(' · ')) + '</div>';
+    html += '</article>';
+    return html;
+  }
+  function renderPager(list, selectedId) {
+    var pager = $('pager');
+    if (!pager) return;
+    if (!list || list.length <= 1) { pager.innerHTML = ''; pager.hidden = true; return; }
+    pager.hidden = false;
+    var idx = 0;
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(selectedId)) { idx = i; break; }
+    var html = '';
+    for (var k = 0; k < list.length; k++) {
+      var active = k === idx;
+      html += '<button type="button" class="pager-dot' + (active ? ' active' : '') + '" data-page-task="' + esc(list[k].id) + '" aria-label="切换到 ' + esc(list[k].title || '任务') + '" aria-pressed="' + (active ? 'true' : 'false') + '"></button>';
+    }
+    html += '<span class="pager-text">' + (idx + 1) + ' / ' + list.length + '</span>';
+    pager.innerHTML = html;
+  }
+  function centerOverviewSlide(box, idx) {
+    if (!box || typeof box.querySelectorAll !== 'function') return;
+    var slides = box.querySelectorAll('.ov-slide');
+    if (!slides || !slides.length) return;
+    var i = Math.max(0, Math.min(slides.length - 1, idx || 0));
+    var slide = slides[i];
+    if (!slide || !slide.offsetWidth) return;
+    var target = slide.offsetLeft - (box.clientWidth - slide.offsetWidth) / 2;
+    if (target < 0) target = 0;
+    ovProgrammatic = true;
+    try { box.scrollLeft = target; } catch (e) {}
+    setTimeout(function () { ovProgrammatic = false; }, 100);
+  }
+  function renderOverview(t, now, serverTime, tasks, primary) {
+    var box = $('overview');
+    if (!box) return;
+    box.dataset.role = 'overview-card';
+    if (!t) {
+      box.className = 'is-empty';
+      box.innerHTML = '<div class="overview-card"><div class="ov-empty">暂无任务</div><div class="ov-empty-sub">等待任务数据同步</div></div>';
+      renderPager([], '');
+      return;
+    }
+    box.className = '';
+    var list = overviewSlidesFor(t, now, tasks, primary);
+    var activeIdx = 0;
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(t.id)) { activeIdx = i; break; }
+    var html = '';
+    for (var k = 0; k < list.length; k++) html += overviewSlideHtml(list[k], now, serverTime, String(list[k].id) === String(t.id));
     box.innerHTML = html;
-    var nextTasks = box.querySelector && box.querySelector('.ov-tasks');
-    if (nextTasks && prevScroll) nextTasks.scrollLeft = prevScroll;
+    renderPager(list, t.id);
+    centerOverviewSlide(box, activeIdx);
   }
 
   function renderCard(t, now) {
-    now = now || Date.now();
+    now = now || serverNow();
     var rawLeaves = leafSteps(t);
     if (rawLeaves.length && rawLeaves.every(isSupervisorStep)) return '';
     var leaves = rawLeaves.filter(function (s) { return !isSupervisorStep(s); });
@@ -1419,10 +1814,24 @@
     var open = !!expanded[t.id];
     var html = '<article class="card" data-id="' + esc(t.id) + '" data-role="task-card">';
     html += '<div class="card-top"><span class="pill ' + (stalled ? 'pill-stalled' : noProg ? 'pill-wait' : st[1]) + '">' + esc(stalled ? '已中断' : noProg ? '长时间无进展' : st[0]) + '</span>';
-    html += '<span class="proj">' + esc(t.project || t.conversation || '') + '</span>';
-    html += '<span class="upd">' + esc(t.updatedAt ? rel(t.updatedAt, now) + '更新' : '') + '</span></div>';
+    html += '<span class="proj">' + sourceWorkspaceHtml(t) + '</span>';
+    var actMs = t.lastActivityAt || t.updatedAt;
+    var ledMs = t.fileMtime || t.updatedAt;
+    var updParts = [];
+    if (actMs) updParts.push('最后活动 ' + rel(actMs, now));
+    if (ledMs) updParts.push('台账更新 ' + rel(ledMs, now));
+    html += '<span class="upd">' + esc(updParts.join(' · ')) + '</span></div>';
     html += '<h3>' + esc(t.title || '（无标题）') + '</h3>';
     if (t.summary) html += '<p class="sum">' + esc(t.summary) + '</p>';
+
+    var agents = taskAgents(t);
+    if (agents.length) {
+      html += '<div class="agent-summary" data-role="agent-summary">' + agents.map(function (a) {
+        var label = agentStatusLabel(a.status);
+        var detail = a.phase || a.current || a.progress || '';
+        return '<span class="agent-chip ' + esc(a.status || '') + '"><b>' + esc(a.name) + '</b>' + (label ? ' ' + esc(label) : '') + (detail ? ' · ' + esc(detail) : '') + '</span>';
+      }).join('') + '</div>';
+    }
 
     html += '<div class="meta">';
     if (total) html += '<span>步骤 <b>' + done + '/' + total + '</b></span>';
@@ -1495,11 +1904,11 @@
         } else if (overCls) {
           timeCls = /over-big/.test(overCls) ? ' red' : ' amber';
         }
-        var timing = stepTimingHtml(s, now);
+        var timing = cls === 'done' ? '' : stepTimingHtml(s, now);
         html += '<div class="step ' + cls + '"><div class="step-head"><span class="step-title">' + esc(s.title || '') + '</span>' + badge + '</div>';
         if (timing) html += '<div class="step-time' + timeCls + '">' + timing + '</div>';
         if (s.result || s.note || sub) html += '<div class="sub">' + esc(s.result || s.note || sub) + '</div>';
-        html += '<div class="step-meta">' + esc(s.agent || '') + (sub && !s.result && !s.note ? ' · ' + esc(sub) : '') + '</div></div>';
+        html += '<div class="step-meta">' + esc(s.agent || '') + '</div></div>';
       });
       if (Array.isArray(t.history) && t.history.length) {
         html += '<div class="history">';
@@ -1514,15 +1923,310 @@
     return html;
   }
 
+  // ── 平板左列精简概览面板 / 右侧与手机下半部分详情 ──────────────────────
+  var groupState = {};
+  function groupUi(tid) {
+    var k = String(tid || '');
+    if (!groupState[k]) groupState[k] = { collapsed: {}, expanded: {} };
+    return groupState[k];
+  }
+  function collectWork(t, now) {
+    var leaves = leafSteps(t).filter(function (s) { return !isSupervisorStep(s); });
+    var done = [], doing = [], blocked = [], pending = [];
+    leaves.forEach(function (s) {
+      var st = s.status || 'pending';
+      if (st === 'done') done.push(s);
+      else if (st === 'doing') doing.push(s);
+      else if (st === 'blocked') blocked.push(s);
+      else pending.push(s);
+    });
+    var latestByAgent = {};
+    doing.forEach(function (s) {
+      var key = String(s.agent || '');
+      var prev = latestByAgent[key];
+      if (!prev || (Number(s.startedAtMs) || 0) >= (Number(prev.startedAtMs) || 0)) latestByAgent[key] = s;
+    });
+    var doingKept = [];
+    doing.forEach(function (s) { if (latestByAgent[String(s.agent || '')] === s) doingKept.push(s); });
+    return {
+      done: done,
+      doing: doingKept,
+      waitItems: blocked.map(function (s) { return { step: s, kind: 'blocked' }; })
+        .concat(pending.map(function (s) { return { step: s, kind: 'pending' }; }))
+    };
+  }
+  function taskStepItemHtml(s, kind, now) {
+    var title = s.title || s.text || '';
+    var agent = s.agent || '';
+    var est = Number(s.estimateMin) || Number(s.estimateHighMin) || 0;
+    var startMs = Number(s.startedAtMs) || 0;
+    var elapsed = startMs > 0 ? Math.max(0, now - startMs) : 0;
+    var overCls = startMs > 0 ? stepOverClass(elapsed, est) : '';
+    var liCls = '', flags = '', timing = '';
+    if (kind === 'done') {
+      var hasActual = isNum(s.actualMin) && Number(s.actualMin) > 0;
+      var ov = hasActual ? overrunInfo(s.actualMin, est) : null;
+      var overN = hasActual && est > 0 ? overMinutes(Number(s.actualMin) * 60000, est) : null;
+      var estTxt = est > 0 ? '预估 ' + est + ' 分' : '';
+      var actTxt = hasActual ? '实际 ' + s.actualMin + ' 分' : '实际未知';
+      timing = '<span class="item-timing' + (ov ? ' ' + ov.cls : '') + '"><b class="t-actual">' + esc(actTxt) + '</b>' + (estTxt ? ' · ' + esc(estTxt) : '') + (overN != null ? ' · 超过 ' + overN + ' 分' : '') + '</span>';
+      if (hasActual && est > 0) liCls = cardOverClass(Number(s.actualMin) * 60000, est);
+    } else if (kind === 'doing') {
+      if (/over-big/.test(overCls)) flags += '<span class="flag call" data-role="call-badge">明显超预估</span>';
+      else if (overCls) flags += '<span class="flag pending" data-role="over-yellow">超预估</span>';
+      var over = overMinutes(elapsed, est);
+      var parts = [];
+      if (est > 0) parts.push('预估 ' + est + ' 分');
+      if (over != null) parts.push('超过 ' + over + ' 分');
+      else if (est > 0) parts.push('剩 ' + Math.max(0, Math.round((est * 60000 - elapsed) / 60000)) + ' 分');
+      var timeCls = /over-big/.test(overCls) ? ' over over-big' : overCls ? ' over' : '';
+      if (parts.length) timing = '<span class="item-timing' + timeCls + '">' + esc(parts.join(' · ')) + '</span>';
+      liCls = startMs > 0 ? cardOverClass(elapsed, est) : '';
+    } else {
+      if (kind === 'blocked') flags += '<span class="flag blocked">卡住</span>';
+      if (est > 0) timing = '<span class="item-timing">预估 ' + est + ' 分</span>';
+    }
+    return '<li class="' + liCls + '">' + (agent ? '<span class="who">' + esc(agent) + '</span>' : '') + flags + '<span class="item-text">' + esc(title) + '</span>' + timing + '</li>';
+  }
+  var GROUP_VISIBLE_MAX = 4;
+  function groupRender(t, key, label, items, now, emptyText) {
+    var gs = groupUi(t.id);
+    var collapsed = !!gs.collapsed[key];
+    var expanded = !!gs.expanded[key];
+    var limited = items.length > GROUP_VISIBLE_MAX;
+    var cls = 'status-col ' + (key === 'wait' ? 'wait' : key) + (collapsed ? ' is-collapsed' : '') + (expanded ? ' is-expanded' : '') + (limited ? ' is-limited' : '');
+    var list = items.length
+      ? items.map(function (it) { return taskStepItemHtml(it.step, it.kind, now); }).join('')
+      : '<li class="empty-li">' + esc(emptyText) + '</li>';
+    var more = limited
+      ? '<button class="pgroup-more" type="button" data-group-expand="' + key + '" aria-expanded="' + (expanded ? 'true' : 'false') + '">' + (expanded ? '收起，仅看前 4 条 ▴' : '还有 ' + (items.length - GROUP_VISIBLE_MAX) + ' 项 · 展开 ▾') + '</button>'
+      : '';
+    return '<section class="' + cls + '" data-group="' + key + '">' +
+      '<button class="pgroup-head" type="button" data-group-toggle="' + key + '" aria-expanded="' + (collapsed ? 'false' : 'true') + '">' +
+      '<span class="pg-title">' + label + '</span><em>' + items.length + '</em><span class="pg-chevron" aria-hidden="true">▾</span></button>' +
+      '<ul data-group-list="' + key + '">' + list + '</ul>' + more + '</section>';
+  }
+  // 默认只完整展示前 4 条；超出时按实际行高锁定列表高度，列表内部滚动，下方保留「还有 N 项 · 展开」提示。
+  function applyGroupLimits(box) {
+    if (!box || !box.querySelectorAll) return;
+    var cols = box.querySelectorAll('.status-col.is-limited');
+    for (var i = 0; i < cols.length; i++) {
+      var col = cols[i];
+      var ul = col.querySelector('ul[data-group-list]');
+      if (!ul) continue;
+      var items = ul.children;
+      if (col.classList.contains('is-expanded') || col.classList.contains('is-collapsed') || !items || items.length <= GROUP_VISIBLE_MAX || !ul.getClientRects().length) {
+        ul.style.maxHeight = '';
+        continue;
+      }
+      // 先压到 0 高触发组内滚动条，确保按滚动条出现后的最终列宽测量前 4 条，避免滚动条挤压导致二次换行被裁切。
+      ul.style.maxHeight = '0px';
+      var cs = getComputedStyle(ul);
+      var gap = parseFloat(cs.rowGap) || parseFloat(cs.gap) || 0;
+      var h = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) + gap * (GROUP_VISIBLE_MAX - 1);
+      for (var j = 0; j < GROUP_VISIBLE_MAX; j++) {
+        var li = items[j];
+        var ls = getComputedStyle(li);
+        h += li.getBoundingClientRect().height + (parseFloat(ls.marginTop) || 0) + (parseFloat(ls.marginBottom) || 0);
+      }
+      ul.style.maxHeight = Math.ceil(h) + 'px';
+    }
+  }
+  function terminateHtml(t) {
+    if (t.status === 'completed' || isTerminatedTask(t)) return '';
+    var tid = String(t.id);
+    var isConfirm = confirmTermId === tid;
+    var busy = terminatingId === tid;
+    if (!isConfirm) {
+      return '<div class="term-row" data-role="terminate-row"><button class="term-btn" type="button" data-terminate="' + esc(tid) + '"' + (busy ? ' disabled' : '') + '>终止任务</button></div>';
+    }
+    return '<div class="term-row" data-role="terminate-row"><div class="term-actions">' +
+      '<button class="term-btn is-cancel" type="button" data-terminate-cancel="' + esc(tid) + '"' + (busy ? ' disabled' : '') + '>取消</button>' +
+      '<button class="term-btn is-confirm" type="button" data-terminate-confirm="' + esc(tid) + '"' + (busy ? ' disabled' : '') + '>' + (busy ? '终止中…' : '确认终止') + '</button>' +
+      '</div><div class="term-hint">终止后该任务会从列表隐藏，电脑端同步生效（不删除原始任务记录）</div>' +
+      (terminateError && confirmTermId === tid ? '<div class="term-err" role="alert">' + esc(terminateError) + '</div>' : '') + '</div>';
+  }
+  function captureDetailScroll() {
+    var box = $('detail');
+    var map = {};
+    if (!box || !box.querySelectorAll) return map;
+    var card = box.querySelector('[data-role="task-detail-card"]');
+    var tid = card ? card.getAttribute('data-id') : '';
+    var lists = box.querySelectorAll('ul[data-group-list]');
+    for (var i = 0; i < lists.length; i++) {
+      var ul = lists[i];
+      map[tid + '|' + ul.getAttribute('data-group-list')] = ul.scrollTop || 0;
+    }
+    return map;
+  }
+  function restoreDetailScroll(map) {
+    var box = $('detail');
+    if (!box || !box.querySelectorAll || !map) return;
+    var card = box.querySelector('[data-role="task-detail-card"]');
+    var tid = card ? card.getAttribute('data-id') : '';
+    var lists = box.querySelectorAll('ul[data-group-list]');
+    for (var i = 0; i < lists.length; i++) {
+      var ul = lists[i];
+      var v = map[tid + '|' + ul.getAttribute('data-group-list')];
+      if (typeof v === 'number') ul.scrollTop = v;
+    }
+  }
+  function renderRailItem(t, now, serverTime, active) {
+    var stalled = isStalledTask(t, now);
+    var noProg = isNoProgressTask(t);
+    var st = STATUS[t.status] || [t.status || '未知', 'pill-plan'];
+    var model = computeTimeModel(t, { leaves: leafSteps(t) }, now, serverTime);
+    var pct = ringPctText(model);
+    var remain = model.remainingMs == null ? '剩余 —' : '还剩 ' + fmtLeftMin(model.remainingMs);
+    return '<button type="button" class="rail-item' + (active ? ' active' : '') + '" data-role="rail-task" data-id="' + esc(t.id) + '" data-rail-task="' + esc(t.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(t.title || '（无标题）') + '">' +
+      '<span class="rail-ring" style="background:' + ringBgSegs(model.segs) + '"><i>' + esc(pct) + '</i></span>' +
+      '<span class="rail-main"><span class="rail-title">' + esc(t.title || '（无标题）') + '</span>' +
+      '<span class="rail-sub"><span class="pill pill-mini ' + (stalled ? 'pill-stalled' : noProg ? 'pill-wait' : st[1]) + '">' + esc(stalled ? '已中断' : noProg ? '长时间无进展' : st[0]) + '</span><span class="rail-used">已用 ' + esc(fmtDuration(model.elapsedMs)) + '</span></span>' +
+      '<span class="rail-remain">' + esc(remain) + '</span></span></button>';
+  }
+  function renderTaskRail(tasks, selected, now, serverTime) {
+    var rail = $('taskRail');
+    if (!rail) return;
+    var prevTop = rail.scrollTop || 0;
+    var list = tasks || [];
+    var activeCount = list.filter(function (t) { return ACTIVE[t.status]; }).length;
+    var allDone = list.length > 0 && activeCount === 0 && list.every(function (t) { return t.status === 'completed'; });
+    var attentionCount = list.length - activeCount;
+    var summary = $('railSummary');
+    if (summary) summary.textContent = !list.length ? '' : allDone ? ('最近完成 ' + list.length + ' 个') : (activeCount + ' 个进行中' + (attentionCount ? ' · ' + attentionCount + ' 个待处理' : ''));
+    if (!list.length) {
+      rail.innerHTML = '<div class="rail-empty">暂无进行中任务</div>';
+      return;
+    }
+    var selectedId = selected ? String(selected.id) : '';
+    rail.innerHTML = list.map(function (t) { return renderRailItem(t, now, serverTime, String(t.id) === selectedId); }).join('');
+    rail.scrollTop = prevTop;
+  }
+  function renderCompleted(list, total, selectedId, now) {
+    var box = $('completedList');
+    if (!box) return;
+    if (!total) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    var head = '<button class="completed-head" type="button" data-completed-toggle aria-expanded="' + (completedExpanded ? 'true' : 'false') + '">'
+      + '<span class="completed-title">已完成任务</span>'
+      + '<span class="completed-count">最近 ' + Math.min(10, total) + ' 个 / 共 ' + total + ' 个</span>'
+      + '<span class="completed-chevron" aria-hidden="true">' + (completedExpanded ? '▴' : '▾') + '</span></button>';
+    if (!completedExpanded) { box.innerHTML = head; return; }
+    var items = list.map(function (t) {
+      var active = String(t.id) === String(selectedId);
+      var actMs = t.lastActivityAt || t.updatedAt;
+      return '<button type="button" class="completed-item' + (active ? ' active' : '') + '" data-completed-task="' + esc(t.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(t.title || '（无标题）') + '">'
+        + '<span class="completed-item-title">' + esc(t.title || '（无标题）') + '</span>'
+        + '<span class="completed-item-sub">' + (actMs ? rel(actMs, now) : '') + '</span></button>';
+    }).join('');
+    box.innerHTML = head + '<div class="completed-items">' + items + '</div>';
+  }
+  function renderTaskDetail(t, now, serverTime, tasks, primary) {
+    var box = $('detail');
+    if (!box) return;
+    var scrollState = captureDetailScroll();
+    if (!t) {
+      box.innerHTML = renderEmptyState(!!(data && data.state));
+      return;
+    }
+    var stalled = isStalledTask(t, now);
+    var noProg = isNoProgressTask(t);
+    var st = STATUS[t.status] || [t.status || '未知', 'pill-plan'];
+    var model = computeTimeModel(t, { leaves: leafSteps(t) }, now, serverTime);
+    var pct = ringPctText(model);
+    var used = fmtDuration(model.elapsedMs);
+    var remain = model.remainingMs == null ? '—' : '还剩 ' + fmtLeftMin(model.remainingMs);
+    var total = model.totalMs == null ? '—' : '共 ' + fmtLeftMin(model.totalMs);
+    var isDone = t.status === 'completed';
+    var work = collectWork(t, now);
+    var metaParts = [];
+    if (t.project) metaParts.push(t.project);
+    if (t.conversation) metaParts.push(t.conversation);
+    var dActMs = t.lastActivityAt || t.updatedAt;
+    var dLedMs = t.fileMtime || t.updatedAt;
+    if (dActMs) metaParts.push('最后活动 ' + rel(dActMs, now));
+    if (dLedMs) metaParts.push('台账更新 ' + rel(dLedMs, now));
+    var metaHtml = metaParts.map(esc).join(' · ');
+    if (t.sourceApp) metaHtml = (metaHtml ? '<span class="src-app">' + esc(t.sourceApp) + '</span> · ' : '<span class="src-app">' + esc(t.sourceApp) + '</span>') + metaHtml;
+    var history = (Array.isArray(t.history) ? t.history : []).filter(function (h) { return h && (h.text || h.time); });
+    var timeline = history.slice(-8).reverse().map(function (h) {
+      return '<li><time>' + esc(h.time || '') + '</time><span>' + esc(h.text || '') + '</span></li>';
+    }).join('');
+    if (t.startedAt) timeline += '<li><time>' + esc(t.startedAt) + '</time><span>任务开始</span></li>';
+    if (!timeline) timeline = '<li class="empty-li">暂无业务动态</li>';
+    var html = '<article class="detail-card card" data-role="task-detail-card" data-id="' + esc(t.id) + '">';
+    html += '<div class="td-head"><div class="td-title-wrap"><h2 class="td-title" data-role="td-title">' + esc(t.title || '（无标题）') + '</h2>';
+    html += '<div class="td-meta">' + (metaHtml || '未填写项目/对话') + '</div></div>';
+    html += '<span class="pill ' + (stalled ? 'pill-stalled' : noProg ? 'pill-wait' : st[1]) + '" data-role="td-status">' + esc(stalled ? '已中断' : noProg ? '长时间无进展' : st[0]) + '</span></div>';
+    html += '<div class="td-hero"><div class="td-kpis">';
+    html += '<div class="td-kpi"><span class="td-kpi-label">' + (isDone ? '用时' : '已用') + '</span><b class="td-kpi-val" data-role="td-used">' + esc(used) + '</b></div>';
+    html += '<div class="td-kpi"><span class="td-kpi-label">' + (isDone ? '实际总用时' : '预估总用时') + (model.lowConf ? ' <span class="confidence" data-role="low-confidence">低置信</span>' : '') + '</span><b class="td-kpi-val" data-role="td-total">' + esc(total) + '</b></div>';
+    html += '<div class="td-kpi td-kpi-remain"><span class="td-kpi-label">' + (isDone ? '剩余' : '剩余时间') + '</span><b class="td-kpi-val" data-role="td-remain">' + esc(remain) + '</b></div></div>';
+    html += '<div class="td-ring" data-role="progress-ring" data-pct="' + esc(model.pct == null ? '' : model.pct) + '" data-elapsed-ms="' + Math.round(model.elapsedMs) + '" data-remaining-ms="' + (model.remainingMs == null ? '' : Math.round(model.remainingMs)) + '" data-total-ms="' + (model.totalMs == null ? '' : Math.round(model.totalMs)) + '" style="background:' + ringBgSegs(model.segs) + '"><div class="td-ring-inner"><b>' + esc(pct) + '</b><span>已完成</span></div></div></div>';
+    html += '<div class="td-progress">' + overviewSegsHtml(model) + '</div>';
+    if (t.summary) html += '<p class="td-summary">' + esc(t.summary) + '</p>';
+    var dtAgents = taskAgents(t);
+    if (dtAgents.length) {
+      html += '<section class="td-agents" data-role="td-agents"><div class="section-title">参与代理</div><div class="agent-chips">' + dtAgents.map(function (a) {
+        var icon = a.status === 'completed' ? '✓' : a.status === 'waiting' ? '⏸' : '▶';
+        var label = agentStatusLabel(a.status);
+        var detail = a.phase || a.current || a.progress || '';
+        return '<span class="agent-chip ' + esc(a.status || '') + '">' + icon + ' <b>' + esc(a.name) + '</b>' + (label ? ' ' + esc(label) : '') + (detail ? ' · ' + esc(detail) : '') + '</span>';
+      }).join('') + '</div></section>';
+    }
+    html += '<div class="status-grid" data-role="status-grid">';
+    html += groupRender(t, 'done', '✓ 已完成', work.done.map(function (s) { return { step: s, kind: 'done' }; }), now, '还没有完成的');
+    html += groupRender(t, 'doing', '▶ 正在做', work.doing.map(function (s) { return { step: s, kind: 'doing' }; }), now, '现在没有在做');
+    html += groupRender(t, 'wait', '◌ 待做 / 阻塞', work.waitItems, now, '没有待做的');
+    html += '</div>';
+    html += '<section class="td-history"><div class="section-title">业务动态</div><ul class="timeline">' + timeline + '</ul></section>';
+    html += '<div class="td-actions" data-role="actions">' + terminateHtml(t) + '</div>';
+    html += '</article>';
+    box.innerHTML = html;
+    applyGroupLimits(box);
+    restoreDetailScroll(scrollState);
+  }
+  function resolveTaskContext(now) {
+    var raw = data && data.state && Array.isArray(data.state.tasks) ? data.state.tasks : [];
+    var tasks = sortTaskList(visibleTasks(raw).slice());
+    var primary = pickPrimaryTask(tasks, now);
+    // 平板左列只列“目前所有进行中（未结束）任务”；若全部已完成，则回退展示最近完成的任务，避免空白。
+    var railTasks = tasks.filter(function (t) { return t.status !== 'completed'; });
+    if (!railTasks.length) railTasks = tasks;
+    // 最近已完成任务：按最后活动/更新时间倒序，最多展示 10 个；total 为全部已完成数量。
+    var completed = tasks.filter(function (t) { return t.status === 'completed'; });
+    completed.sort(function (a, b) {
+      return (Number(b.lastActivityAt) || Number(b.updatedAt) || 0) - (Number(a.lastActivityAt) || Number(a.updatedAt) || 0);
+    });
+    var completedTotal = completed.length;
+    var completedTop = completed.slice(0, 10);
+    var selected = null;
+    if (selectedTaskId) selected = tasks.filter(function (t) { return String(t.id) === String(selectedTaskId); })[0] || null;
+    if (!selected) selected = primary;
+    return { tasks: tasks, railTasks: railTasks, primary: primary, selected: selected, completedTop: completedTop, completedTotal: completedTotal };
+  }
+  function currentSelectedId() {
+    var ctx = resolveTaskContext(serverNow());
+    return ctx.selected ? String(ctx.selected.id) : '';
+  }
+  function renderTaskViews(now, serverTime) {
+    var ctx = resolveTaskContext(now);
+    renderOverview(ctx.selected, now, serverTime, ctx.tasks, ctx.primary);
+    renderTaskRail(ctx.railTasks, ctx.selected, now, serverTime);
+    renderTaskDetail(ctx.selected, now, serverTime, ctx.tasks, ctx.primary);
+    renderCompleted(ctx.completedTop, ctx.completedTotal, ctx.selected ? String(ctx.selected.id) : '', now);
+    return ctx;
+  }
+
   function renderEmptyState(hasState) {
     var title = hasState ? '还没有任务' : '本机还没有向云端同步数据';
     var desc = hasState ? '在电脑端启动任务后，进度会自动显示在这里。' : '等待本机任务数据同步到云端。';
     return '<section class="empty-card" data-role="empty-card">' +
       '<div class="empty-icon" aria-hidden="true">' +
       '<svg viewBox="0 0 32 32" fill="none">' +
-      '<path d="M6 13.5 16 6l10 7.5" stroke="#0A84FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<path d="M8 15v8.5h16V15" stroke="#0A84FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<path d="M13 20.5h6" stroke="#0A84FF" stroke-width="2" stroke-linecap="round"/>' +
+      '<path d="M6 13.5 16 6l10 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M8 15v8.5h16V15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M13 20.5h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
       '</svg></div>' +
       '<h2 class="empty-title">' + esc(title) + '</h2>' +
       '<p class="empty-desc">' + esc(desc) + '</p>' +
@@ -1534,7 +2238,8 @@
   }
 
   function renderAll(j) {
-    var now = j.serverTime || Date.now();
+    var snapshotTime = Number(j && j.serverTime) || serverNow();
+    var now = serverNow();
     var s = j.state;
     var tasks = sortTaskList(visibleTasks(s && Array.isArray(s.tasks) ? s.tasks : []).slice());
     var active = tasks.filter(function (t) { return ACTIVE[t.status]; }).length;
@@ -1543,59 +2248,37 @@
     var noProgCount = tasks.filter(function (t) { return isNoProgressTask(t); }).length;
     var stats = $('headerStats');
     if (stats) stats.textContent = tasks.length + ' 个任务 · ' + active + ' 进行中' + (stalledCount ? ' · ' + stalledCount + ' 已中断' : '') + (noProgCount ? ' · ' + noProgCount + ' 长时间无进展' : '');
-    var primary = pickPrimaryTask(tasks, now);
-    var selected = null;
-    if (selectedTaskId) selected = tasks.filter(function (t) { return String(t.id) === String(selectedTaskId); })[0] || null;
-    if (!selected) selected = primary;
-    renderOverview(selected, now, j.serverTime, tasks, primary);
+    renderTaskViews(now, snapshotTime);
     var listSummary = $('listSummary');
     if (listSummary) listSummary.textContent = tasks.length ? ('共 ' + tasks.length + ' 个 · 进行中 ' + active) : '';
-    var list = $('list');
-    if (!list) return;
-    if (!tasks.length) {
-      list.innerHTML = renderEmptyState(!!s);
-    } else {
-      list.innerHTML = tasks.map(function (t) { return renderCard(t, now); }).join('');
-    }
-    var u = j.user || user || {};
     var who = $('who');
-    if (who) who.textContent = (u.name ? '当前账号：' + u.name + ' · ' : '') + (j.syncedAt ? '数据同步于 ' + rel(j.syncedAt, now) : '');
+    if (who) who.textContent = syncText(j, now).who;
     renderMe(j);
   }
 
   function renderSummaryOnly(j) {
-    // 卡片内容未变时只刷新相对时间文字与概览卡实时推进
-    var now = j.serverTime || Date.now();
-    var list = $('list');
-    if (list && typeof list.querySelectorAll === 'function') {
-      list.querySelectorAll('.card').forEach(function (el) {
-        var id = el.getAttribute('data-id');
-        var t = data && data.state && data.state.tasks ? data.state.tasks.filter(function (x) { return x.id === id; })[0] : null;
-        var upd = el.querySelector('.upd');
-        if (t && upd && t.updatedAt) upd.textContent = rel(t.updatedAt, now) + '更新';
-      });
-    }
+    // 数据未变时只刷新实时时间与概览/侧栏/详情中的计时；用户正在滑动时暂停重绘，避免打断手势
+    var now = Number.isFinite(Number(j && j.serverTime)) ? Number(j.serverTime) : serverNow();
     if (data) {
-      var tasks = sortTaskList(visibleTasks(data.state && Array.isArray(data.state.tasks) ? data.state.tasks : []).slice());
-      var primary = pickPrimaryTask(tasks, now);
-      var selected = null;
-      if (selectedTaskId) selected = tasks.filter(function (t) { return String(t.id) === String(selectedTaskId); })[0] || null;
-      if (!selected) selected = primary;
-      renderOverview(selected, now, data.serverTime, tasks, primary);
+      var snapshotTime = data.serverTime != null ? data.serverTime : now;
+      var ctx = resolveTaskContext(now);
+      if (!ovUserActive) renderOverview(ctx.selected, now, snapshotTime, ctx.tasks, ctx.primary);
+      if (!railUserActive) renderTaskRail(ctx.railTasks, ctx.selected, now, snapshotTime);
+      if (!detailUserActive) renderTaskDetail(ctx.selected, now, snapshotTime, ctx.tasks, ctx.primary);
+      renderCompleted(ctx.completedTop, ctx.completedTotal, ctx.selected ? String(ctx.selected.id) : '', now);
     }
-    var u = j.user || user || {};
     var who = $('who');
-    if (who) who.textContent = (u.name ? '当前账号：' + u.name + ' · ' : '') + (j.syncedAt ? '数据同步于 ' + rel(j.syncedAt, now) : '');
+    if (who) who.textContent = syncText(j, now).who;
     renderMe(j);
   }
 
   function tick() {
     if (!data) return;
-    var now = Date.now();
+    var now = serverNow();
     if (failCount > 0) return;
-    var ago = data.syncedAt ? rel(data.syncedAt, now) : '';
-    setSync('ok', ago ? '已连接 · 数据同步于 ' + ago : '已连接');
-    renderSummaryOnly({ serverTime: now, syncedAt: data.syncedAt, user: data.user });
+    var st = syncText(data, now);
+    setSync(st.kind, st.sync);
+    renderSummaryOnly({ serverTime: now, syncedAt: data.syncedAt, lastSeenAt: data.lastSeenAt, desktopOnline: data.desktopOnline, user: data.user });
   }
 
   function sortTaskList(list) {
@@ -1608,14 +2291,14 @@
     return list;
   }
 
-  function refresh() {
+  function refresh(force) {
     if (!token) { showLogin(); return Promise.resolve(); }
     var url = 'api/v1/state';
-    if (stateRev !== null && stateEpoch) {
+    if (!force && stateRev !== null && stateEpoch) {
       url += '?since=' + encodeURIComponent(String(stateRev)) + '&epoch=' + encodeURIComponent(stateEpoch);
     }
     var headers = { Authorization: 'Bearer ' + token };
-    if (stateEtag) headers['If-None-Match'] = stateEtag;
+    if (!force && stateEtag) headers['If-None-Match'] = stateEtag;
     var respEtag = '';
     return fetch(url, { headers: headers, cache: 'no-store', signal: AbortSignal.timeout(10000) })
       .then(function (r) {
@@ -1635,7 +2318,6 @@
         if (!wrap) return;
         if (wrap.notModified) {
           failCount = 0;
-          if (data) data.serverTime = Date.now();
           tick();
           return;
         }
@@ -1696,13 +2378,15 @@
           }
           sortTaskList(merged);
           var nextState = Object.assign({}, prevState, j.meta || {}, { tasks: merged });
+          syncClock(j);
           data = Object.assign({}, data, {
             ok: true,
             rev: typeof j.rev === 'number' ? j.rev : data.rev,
             epoch: j.epoch || stateEpoch,
-            serverTime: j.serverTime || Date.now(),
+            serverTime: Number.isFinite(Number(j.serverTime)) ? Number(j.serverTime) : (data.serverTime || serverNow()),
             syncedAt: j.syncedAt || data.syncedAt,
-            lastSeenAt: j.lastSeenAt || data.lastSeenAt || 0,
+            lastSeenAt: j.lastSeenAt == null ? (data.lastSeenAt || 0) : Number(j.lastSeenAt),
+            desktopOnline: typeof j.desktopOnline === 'boolean' ? j.desktopOnline : data.desktopOnline,
             user: j.user || data.user,
             state: nextState,
           });
@@ -1729,13 +2413,15 @@
           if (etag) stateEtag = etag;
           if (typeof j.rev === 'number') stateRev = j.rev;
           if (j.epoch) stateEpoch = String(j.epoch);
+          syncClock(j);
           if (data) {
             data = Object.assign({}, data, {
               rev: typeof j.rev === 'number' ? j.rev : data.rev,
               epoch: data.epoch || j.epoch,
-              serverTime: j.serverTime || Date.now(),
+              serverTime: Number.isFinite(Number(j.serverTime)) ? Number(j.serverTime) : (data.serverTime || serverNow()),
               syncedAt: j.syncedAt || data.syncedAt,
-              lastSeenAt: j.lastSeenAt || data.lastSeenAt || 0,
+              lastSeenAt: j.lastSeenAt == null ? (data.lastSeenAt || 0) : Number(j.lastSeenAt),
+              desktopOnline: typeof j.desktopOnline === 'boolean' ? j.desktopOnline : data.desktopOnline,
               user: j.user || data.user,
             });
             if (j.meta && data.state) {
@@ -1747,7 +2433,13 @@
         }
 
         // 3) 全量响应：旧服务端、首次连接或 needFull
+        var prevLastSeen = data && data.lastSeenAt;
+        var prevDesktopOnline = data && data.desktopOnline;
         data = j;
+        // lastSeenAt 为 0 表示无记录，应保留 0 而不是回退到上一次值；字段缺失时才沿用旧值。
+        data.lastSeenAt = j.lastSeenAt == null ? (prevLastSeen || 0) : Number(j.lastSeenAt);
+        data.desktopOnline = typeof j.desktopOnline === 'boolean' ? j.desktopOnline : prevDesktopOnline;
+        syncClock(j);
         if (j.epoch && typeof j.rev === 'number') {
           stateRev = j.rev;
           stateEpoch = String(j.epoch);
@@ -1812,13 +2504,25 @@
     });
   }
 
+  function showToast(msg, ms) {
+    var el = $('appToast');
+    if (!el) return;
+    el.textContent = String(msg == null ? '' : msg);
+    el.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    var delay = Number(ms);
+    if (!Number.isFinite(delay) || delay <= 0) delay = 2600;
+    toastTimer = setTimeout(function () { el.hidden = true; toastTimer = null; }, delay);
+  }
+
   function openServerConfig() {
     var h = window.AndroidHost || null;
     if (h && typeof h.reconfigure === 'function') {
       try { h.reconfigure(); } catch (e) {}
       return;
     }
-    showLogin('当前环境请在服务器配置中管理服务器');
+    // 无 bridge：仅轻提示，不跳登录页、不清 token、不切换当前视图
+    showToast('请在 Android App 的「服务器配置」中管理服务器');
   }
 
   function stopPoll() {
@@ -1888,76 +2592,288 @@
   if (switchAccountBtn) switchAccountBtn.addEventListener('click', performLogout);
   var meConfigBtn = $('meConfigBtn');
   if (meConfigBtn) meConfigBtn.addEventListener('click', openServerConfig);
+  var headerRefreshBtn = $('headerRefreshBtn');
+  if (headerRefreshBtn) headerRefreshBtn.addEventListener('click', function () {
+    if (headerRefreshBtn.disabled) return;
+    headerRefreshBtn.disabled = true;
+    headerRefreshBtn.textContent = '刷新中…';
+    var reset = function () {
+      headerRefreshBtn.disabled = false;
+      headerRefreshBtn.textContent = '↻ 刷新';
+    };
+    Promise.resolve(refresh(true)).then(reset, reset);
+  });
   var AUTO_UPDATE_KEY = 'agent_monitor_auto_update_v1';
-  function isAutoUpdateOn() {
+  function readAutoUpdateFromBridge() {
+    var h = window.AndroidHost || null;
+    if (h && typeof h.isAutoUpdateEnabled === 'function') {
+      try {
+        var v = h.isAutoUpdateEnabled();
+        if (typeof v === 'boolean') return v;
+      } catch (e) {}
+    }
+    return null;
+  }
+  function readAutoUpdateLocal() {
     try {
       var v = localStorage.getItem(AUTO_UPDATE_KEY);
       return v == null ? true : v === '1';
     } catch (e) { return true; }
   }
-  function renderAutoUpdate() {
+  function persistAutoUpdate(on) {
+    try { localStorage.setItem(AUTO_UPDATE_KEY, on ? '1' : '0'); } catch (e) {}
+  }
+  function renderAutoUpdate(syncFromBridge) {
+    // 初始化（syncFromBridge）：bridge 返回布尔值时以其为准并同步写 localStorage；
+    // 点击后以本地持久化值为准刷新开关。
+    var on;
+    if (syncFromBridge) {
+      var b = readAutoUpdateFromBridge();
+      on = b == null ? readAutoUpdateLocal() : b;
+      persistAutoUpdate(on);
+    } else {
+      on = readAutoUpdateLocal();
+    }
     var sw = $('autoUpdateToggle');
-    if (sw && sw.setAttribute) sw.setAttribute('aria-checked', isAutoUpdateOn() ? 'true' : 'false');
+    if (sw && sw.setAttribute) sw.setAttribute('aria-checked', on ? 'true' : 'false');
   }
   var autoUpdateToggle = $('autoUpdateToggle');
   if (autoUpdateToggle) autoUpdateToggle.addEventListener('click', function () {
-    var next = !isAutoUpdateOn();
-    try { localStorage.setItem(AUTO_UPDATE_KEY, next ? '1' : '0'); } catch (e) {}
-    renderAutoUpdate();
+    var next = !readAutoUpdateLocal();
+    persistAutoUpdate(next);
+    renderAutoUpdate(false);
     var h = window.AndroidHost || null;
     if (h && typeof h.setAutoUpdate === 'function') {
       try { h.setAutoUpdate(!!next); } catch (e) {}
     }
   });
-  var checkUpdateBtn = $('checkUpdateBtn');
-  if (checkUpdateBtn) checkUpdateBtn.addEventListener('click', function () {
-    var h = window.AndroidHost || null;
-    if (h && typeof h.checkUpdate === 'function') {
-      try { h.checkUpdate(); } catch (e) {}
+
+  function finishUpdateCheck(res) {
+    updateChecking = false;
+    if (updateCheckTimer) { clearTimeout(updateCheckTimer); updateCheckTimer = null; }
+    var status = (res && res.status) || 'error';
+    var message = (res && res.message) || '检查更新失败，请稍后重试';
+    var statusEl = $('updateStatus');
+    if (statusEl) {
+      statusEl.textContent = message;
+      statusEl.dataset.state = status;
     }
-  });
-  renderAutoUpdate();
+    var btn = $('checkUpdateBtn');
+    if (btn) {
+      btn.disabled = false;
+      btn.dataset.state = status;
+    }
+  }
+  // 全局回调：Android 桥接检查更新完成后注入调用
+  window.__agentMonitorOnUpdateCheck = finishUpdateCheck;
+  function triggerCheckUpdate() {
+    var btn = $('checkUpdateBtn');
+    if (updateChecking || (btn && btn.disabled)) return;
+    var statusEl = $('updateStatus');
+    var h = window.AndroidHost || null;
+    if (statusEl) { statusEl.textContent = '正在检查更新…'; statusEl.dataset.state = 'checking'; }
+    if (h && typeof h.checkUpdate === 'function') {
+      updateChecking = true;
+      if (btn) btn.dataset.state = 'checking';
+      try { h.checkUpdate(); } catch (e) {
+        finishUpdateCheck({ status: 'error', message: '检查更新失败，请稍后重试' });
+        return;
+      }
+      if (updateCheckTimer) clearTimeout(updateCheckTimer);
+      updateCheckTimer = null;
+      // 桥接可能同步回调（finishUpdateCheck 已复位 updateChecking），仅在仍在等待时启动超时兜底
+      if (updateChecking) {
+        updateCheckTimer = setTimeout(function () {
+          finishUpdateCheck({ status: 'error', message: '检查超时，请稍后重试' });
+        }, 20000);
+      }
+    } else {
+      // 无 bridge：网页版立即给出提示，不进入无限 checking、不静默
+      if (statusEl) {
+        statusEl.textContent = '当前为网页版，请在 Android App 中检查更新';
+        statusEl.dataset.state = 'unavailable';
+      }
+    }
+  }
+  var checkUpdateBtn = $('checkUpdateBtn');
+  if (checkUpdateBtn) checkUpdateBtn.addEventListener('click', triggerCheckUpdate);
+  renderAutoUpdate(true);
   var tabProgressBtn = $('tabProgress');
   if (tabProgressBtn) tabProgressBtn.addEventListener('click', function () { showAppTab('progress'); });
   var tabMeBtn = $('tabMe');
   if (tabMeBtn) tabMeBtn.addEventListener('click', function () { showAppTab('me'); });
 
+  function selectTask(id) {
+    id = id == null ? '' : String(id);
+    if (!id || id === currentSelectedId()) return;
+    selectedTaskId = id;
+    if (!data) return;
+    var now = serverNow();
+    var snapshotTime = data.serverTime != null ? data.serverTime : now;
+    var ctx = resolveTaskContext(now);
+    renderOverview(ctx.selected, now, snapshotTime, ctx.tasks, ctx.primary);
+    renderTaskRail(ctx.railTasks, ctx.selected, now, snapshotTime);
+    renderTaskDetail(ctx.selected, now, snapshotTime, ctx.tasks, ctx.primary);
+    renderCompleted(ctx.completedTop, ctx.completedTotal, ctx.selected ? String(ctx.selected.id) : '', now);
+    var listEl = $('list');
+    if (listEl) { try { listEl.scrollTop = 0; } catch (e) {} }
+  }
+
   var overviewBox = $('overview');
-  if (overviewBox) overviewBox.addEventListener('click', function (ev) {
-    var chip = ev.target && ev.target.closest ? ev.target.closest('[data-ov-task]') : null;
-    if (!chip) return;
-    selectedTaskId = chip.getAttribute('data-ov-task') || '';
-    if (data) renderSummaryOnly({ serverTime: Date.now(), syncedAt: data.syncedAt, user: data.user });
+  if (overviewBox) {
+    overviewBox.addEventListener('click', function (ev) {
+      var slide = ev.target && ev.target.closest ? ev.target.closest('[data-ov-task]') : null;
+      if (!slide) return;
+      selectTask(slide.getAttribute('data-ov-task') || '');
+    });
+    overviewBox.addEventListener('scroll', function () {
+      if (ovProgrammatic) return;
+      ovUserActive = true;
+      ovJustSwiped = true;
+      if (ovActiveTimer) clearTimeout(ovActiveTimer);
+      ovActiveTimer = setTimeout(function () { ovUserActive = false; }, 300);
+      if (ovScrollTimer) clearTimeout(ovScrollTimer);
+      ovScrollTimer = setTimeout(function () {
+        try {
+          var slides = overviewBox.querySelectorAll('.ov-slide');
+          if (!slides || slides.length < 2) return;
+          var stride = slides[1].offsetLeft - slides[0].offsetLeft;
+          if (!(stride > 0)) return;
+          var idx = Math.round(overviewBox.scrollLeft / stride);
+          idx = Math.max(0, Math.min(slides.length - 1, idx));
+          var id = slides[idx].getAttribute('data-ov-task');
+          if (id && String(id) !== currentSelectedId()) selectTask(id);
+        } catch (e) {}
+      }, 120);
+    }, { passive: true });
+    var ovTouchStart = function () {
+      ovUserActive = true;
+      if (ovActiveTimer) clearTimeout(ovActiveTimer);
+    };
+    var ovTouchEnd = function () {
+      if (ovActiveTimer) clearTimeout(ovActiveTimer);
+      ovActiveTimer = setTimeout(function () { ovUserActive = false; }, 360);
+      setTimeout(function () { ovJustSwiped = false; }, 240);
+    };
+    overviewBox.addEventListener('touchstart', ovTouchStart, { passive: true });
+    overviewBox.addEventListener('touchend', ovTouchEnd, { passive: true });
+    overviewBox.addEventListener('touchcancel', ovTouchEnd, { passive: true });
+    if (window.PointerEvent) {
+      overviewBox.addEventListener('pointerdown', ovTouchStart);
+      overviewBox.addEventListener('pointerup', ovTouchEnd);
+      overviewBox.addEventListener('pointercancel', ovTouchEnd);
+    }
+  }
+
+  var pagerBox = $('pager');
+  if (pagerBox) pagerBox.addEventListener('click', function (ev) {
+    var dot = ev.target && ev.target.closest ? ev.target.closest('[data-page-task]') : null;
+    if (dot) selectTask(dot.getAttribute('data-page-task') || '');
   });
 
-  var list = $('list');
-  if (list) list.addEventListener('click', function (ev) {
-    var t = ev.target && ev.target.closest ? ev.target.closest('[data-role="refresh-btn"], [data-role="config-btn"]') : null;
-    if (t) {
-      if (t.getAttribute('data-role') === 'refresh-btn') refresh();
-      else openServerConfig();
-      return;
-    }
-    var termBtn = ev.target && ev.target.closest ? ev.target.closest('[data-terminate],[data-terminate-confirm],[data-terminate-cancel]') : null;
-    if (termBtn) {
-      if (termBtn.hasAttribute('data-terminate-cancel')) {
-        confirmTermId = ''; terminateError = '';
-        if (data) renderAll(data);
-      } else if (termBtn.hasAttribute('data-terminate')) {
-        confirmTermId = termBtn.getAttribute('data-terminate') || '';
-        terminateError = '';
-        if (data) renderAll(data);
-      } else if (termBtn.hasAttribute('data-terminate-confirm')) {
-        terminateMobileTask(termBtn.getAttribute('data-terminate-confirm') || '');
+  var railBox = $('taskRail');
+  if (railBox) {
+    railBox.addEventListener('click', function (ev) {
+      var item = ev.target && ev.target.closest ? ev.target.closest('[data-rail-task]') : null;
+      if (item) selectTask(item.getAttribute('data-rail-task') || '');
+    });
+    railBox.addEventListener('scroll', function () {
+      railUserActive = true;
+      if (railActiveTimer) clearTimeout(railActiveTimer);
+      railActiveTimer = setTimeout(function () { railUserActive = false; }, 320);
+    }, { passive: true });
+  }
+
+  var completedBox = $('completedList');
+  if (completedBox) {
+    completedBox.addEventListener('click', function (ev) {
+      var toggle = ev.target && ev.target.closest ? ev.target.closest('[data-completed-toggle]') : null;
+      if (toggle) {
+        completedExpanded = !completedExpanded;
+        var cnow = serverNow();
+        var cctx = resolveTaskContext(cnow);
+        renderCompleted(cctx.completedTop, cctx.completedTotal, cctx.selected ? String(cctx.selected.id) : '', cnow);
+        return;
       }
-      return;
-    }
-    var btn = ev.target.closest('[data-toggle]');
-    if (!btn) return;
-    var id = btn.getAttribute('data-toggle');
-    if (expanded[id]) delete expanded[id]; else expanded[id] = 1;
-    if (data) renderAll(data);
-  });
+      var item = ev.target && ev.target.closest ? ev.target.closest('[data-completed-task]') : null;
+      if (item) selectTask(item.getAttribute('data-completed-task') || '');
+    });
+  }
+
+  var list = $('list');
+  if (list) {
+    var markDetailActive = function () {
+      detailUserActive = true;
+      if (detailActiveTimer) clearTimeout(detailActiveTimer);
+      detailActiveTimer = setTimeout(function () { detailUserActive = false; }, 420);
+    };
+    list.addEventListener('scroll', markDetailActive, true);
+    list.addEventListener('wheel', markDetailActive, { passive: true });
+    list.addEventListener('touchstart', markDetailActive, { passive: true });
+    list.addEventListener('touchmove', markDetailActive, { passive: true });
+    list.addEventListener('touchcancel', markDetailActive, { passive: true });
+    list.addEventListener('pointerdown', markDetailActive);
+    list.addEventListener('click', function (ev) {
+      var t = ev.target && ev.target.closest ? ev.target.closest('[data-role="refresh-btn"], [data-role="config-btn"]') : null;
+      if (t) {
+        if (t.getAttribute('data-role') === 'refresh-btn') refresh(true);
+        else openServerConfig();
+        return;
+      }
+      var groupBtn = ev.target && ev.target.closest ? ev.target.closest('[data-group-toggle],[data-group-expand]') : null;
+      if (groupBtn) {
+        var tid = currentSelectedId();
+        if (tid) {
+          var gs = groupUi(tid);
+          if (groupBtn.hasAttribute('data-group-toggle')) {
+            var gkey = groupBtn.getAttribute('data-group-toggle') || '';
+            gs.collapsed[gkey] = !gs.collapsed[gkey];
+            if (gs.collapsed[gkey]) gs.expanded[gkey] = false;
+          } else {
+            var ekey = groupBtn.getAttribute('data-group-expand') || '';
+            gs.expanded[ekey] = !gs.expanded[ekey];
+          }
+          if (data) {
+            var gnow = serverNow();
+            var gctx = resolveTaskContext(gnow);
+            renderTaskDetail(gctx.selected, gnow, data.serverTime != null ? data.serverTime : gnow, gctx.tasks, gctx.primary);
+          }
+        }
+        return;
+      }
+      var termBtn = ev.target && ev.target.closest ? ev.target.closest('[data-terminate],[data-terminate-confirm],[data-terminate-cancel]') : null;
+      if (termBtn) {
+        if (termBtn.hasAttribute('data-terminate-cancel')) {
+          confirmTermId = ''; terminateError = '';
+          if (data) renderAll(data);
+        } else if (termBtn.hasAttribute('data-terminate')) {
+          confirmTermId = termBtn.getAttribute('data-terminate') || '';
+          terminateError = '';
+          if (data) renderAll(data);
+        } else if (termBtn.hasAttribute('data-terminate-confirm')) {
+          terminateMobileTask(termBtn.getAttribute('data-terminate-confirm') || '');
+        }
+        return;
+      }
+      var btn = ev.target.closest('[data-toggle]');
+      if (!btn) return;
+      var id = btn.getAttribute('data-toggle');
+      if (expanded[id]) delete expanded[id]; else expanded[id] = 1;
+      if (data) renderAll(data);
+    });
+  }
+
+  var resizeTimer = null;
+  function rerenderForViewport() {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      if (!data) return;
+      var now = serverNow();
+      renderTaskViews(now, data.serverTime != null ? data.serverTime : now);
+    }, 120);
+  }
+  window.addEventListener('resize', rerenderForViewport);
+  window.addEventListener('orientationchange', rerenderForViewport);
 
   var retryBtn = $('authFlowRetry');
   if (retryBtn) retryBtn.addEventListener('click', retryFlow);
@@ -1972,6 +2888,8 @@
 
   // 供 parity / overview 测试抽取调用（浏览器内不依赖该导出）。
   window.__amMobile = {
+    syncClock: syncClock,
+    serverNow: serverNow,
     isSupervisorStep: isSupervisorStep,
     isSupervisorName: isSupervisorName,
     isSupervisorStepRole: isSupervisorStepRole,
@@ -1984,8 +2902,14 @@
     isNoProgressTask: isNoProgressTask,
     isTerminatedTask: isTerminatedTask,
     visibleTasks: visibleTasks,
+    syncText: syncText,
+    taskAgents: taskAgents,
+    agentStatusLabel: agentStatusLabel,
     renderCard: renderCard,
     renderOverview: renderOverview,
+    renderTaskDetail: renderTaskDetail,
+    renderTaskRail: renderTaskRail,
+    collectWork: collectWork,
     leafSteps: leafSteps,
     isNum: isNum,
     computeTimeModel: computeTimeModel,
@@ -2003,7 +2927,10 @@
     retryFlow: retryFlow,
     enterApp: enterApp,
     readOauthPending: readOauthPending,
-    openServerConfig: openServerConfig
+    openServerConfig: openServerConfig,
+    showToast: showToast,
+    triggerCheckUpdate: triggerCheckUpdate,
+    onUpdateCheckResult: finishUpdateCheck
   };
 
   var cb = parseCallbackUrl();

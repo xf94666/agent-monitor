@@ -78,7 +78,7 @@ async function main() {
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'am-chain-chrome-'));
   const tasksDir = path.join(monitorDir, 'tasks');
   fs.mkdirSync(tasksDir, { recursive: true });
-  const writeTask = (name, title) => fs.writeFileSync(path.join(tasksDir, name), JSON.stringify({ title, project: 'full-chain', status: 'completed', summary: '', steps: [], history: [] }));
+  const writeTask = (name, title) => fs.writeFileSync(path.join(tasksDir, name), JSON.stringify({ title, sourceApp: '豆包工作', project: 'full-chain', status: 'completed', summary: '', steps: [], history: [] }));
   writeTask('a.json', '链路任务A');
   writeTask('b.json', '链路任务B');
 
@@ -161,6 +161,7 @@ async function main() {
       const txt = await bodyText();
       assert.ok(ids.includes('a') && ids.includes('b'));
       assert.ok(txt.includes('链路任务A') && txt.includes('链路任务B'));
+      assert.ok(txt.includes('豆包工作') && txt.includes('full-chain'));
     });
 
     await test('空闲期间云端版本稳定，手机端 304 轮询无写入', async () => {

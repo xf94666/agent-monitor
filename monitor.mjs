@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Agent 实时进度窗口（固定本机工具）：单窗口同时显示多个对话 / 多个代理的任务进度。
+// 任务进度监控程序（固定本机工具）：单窗口同时显示多个对话 / 多个代理的任务进度。
 // 每个任务在 tasks/ 下用独立 JSON 文件记录，互不覆盖；页面每 2 秒读取 /api/state。
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -12,6 +12,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { estimateTask, aggregateStepEstimates, readHistory } from './estimate.mjs';
+import { getHookSource, resolveHookEvent, describeHookEvent } from './hooks/sources.mjs';
 
 // v3 估时函数：estimate.mjs 升级后由动态命名空间补齐；未就绪时按字段形状占位，不影响服务启动。
 let estimateStepLeaf = null;
@@ -32,6 +33,7 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const HTML_FILE = path.join(DIR, 'index.html');
 const DATA_DIR = process.env.QB_AGENT_MONITOR_DIR ? path.resolve(process.env.QB_AGENT_MONITOR_DIR) : DIR;
 const TASKS_DIR = path.join(DATA_DIR, 'tasks');
+const POINTER_FILE = path.join(DATA_DIR, '.current-task.json');
 const PROFILE_DIR = path.join(DATA_DIR, 'profile');
 const APP_ID = 'agent-progress-monitor';
 const START_PORT = Number(process.env.QB_MONITOR_PORT || 18741);
@@ -642,29 +644,139 @@ function activeMsFromSteps(steps, createdAt, refMs, endMs) {
   return Math.max(0, total);
 }
 
-// 读取 runs/<taskId>/*.json 中仍在 running 的执行/测试心跳的最新 mtime，
-// 让长步骤在心跳持续刷新时不会被“已中断”兜底误判；done/completed/blocked 的心跳不再续命。
-function latestActiveRunMtime(taskId) {
+// 非活跃心跳状态：done/completed/blocked/error/cancelled 视为已结束，不再为任务续命。
+const RUN_DONE_STATUSES = new Set(['done', 'completed', 'blocked', 'error', 'cancelled']);
+function isRunActive(run) { return run && !RUN_DONE_STATUSES.has(run.status); }
+
+// 读取 runs/<taskId>/*.json：坏文件直接忽略，归一化 status（小写，缺省 running），
+// runId 回退为文件名去掉 .json；文件 mtime 即最近心跳时间。
+function readRuns(taskId) {
+  const out = [];
+  let dir;
   try {
-    const dir = path.join(DATA_DIR, 'runs', taskId);
-    let latest = 0;
-    for (const f of fs.readdirSync(dir)) {
+    dir = path.join(DATA_DIR, 'runs', taskId);
+    const files = fs.readdirSync(dir);
+    for (const f of files) {
       if (!f.toLowerCase().endsWith('.json')) continue;
-      try {
-        const full = path.join(dir, f);
-        const hb = JSON.parse(fs.readFileSync(full, 'utf8'));
-        const st = String((hb && hb.status) || '').toLowerCase();
-        if (st === 'done' || st === 'completed' || st === 'blocked') continue;
-        latest = Math.max(latest, fs.statSync(full).mtimeMs);
-      } catch (e) { /* 单个心跳损坏忽略 */ }
+      const full = path.join(dir, f);
+      let stat;
+      try { stat = fs.statSync(full); } catch (e) { continue; }
+      let hb;
+      try { hb = JSON.parse(fs.readFileSync(full, 'utf8')); } catch (e) { continue; }
+      if (!hb || typeof hb !== 'object') continue;
+      const status = String(hb.status || 'running').toLowerCase();
+      out.push({
+        runId: String(hb.runId || f.replace(/\.json$/i, '')),
+        stepId: String(hb.stepId || ''),
+        agent: String(hb.agent || ''),
+        role: String(hb.role || ''),
+        phase: String(hb.phase || ''),
+        progress: String(hb.progress || ''),
+        status,
+        lastError: String(hb.lastError || ''),
+        errorCount: Number(hb.errorCount) || 0,
+        mtimeMs: stat.mtimeMs,
+        size: stat.size,
+      });
     }
-    return latest;
-  } catch (e) {
-    return 0;
-  }
+  } catch (e) { /* runs 目录缺失或不可读，按空心跳处理 */ }
+  return out;
 }
 
-function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: [], steps: [] }, latestRunMtime = 0) {
+
+// 合并顶层 agents、步骤代理与 runs 心跳代理：按 name 去重；保留旧字段，
+// 追加 phase/progress/stepId/runId/active/updatedAtMs。
+function mergeAgents(baseAgents, steps, runs) {
+  const byName = new Map();
+  const seed = (name, role) => ({
+    name,
+    role: String(role || ''),
+    status: 'running',
+    percent: 0,
+    current: '',
+    doing: [],
+    completed: [],
+    pending: [],
+    waiting: [],
+    updatedAt: '',
+    completedAt: '',
+    phase: '',
+    progress: '',
+    stepId: '',
+    runId: '',
+    active: false,
+    updatedAtMs: null,
+  });
+  for (const a of baseAgents) {
+    const entry = seed(a.name, a.role);
+    Object.assign(entry, a);
+    byName.set(a.name, entry);
+  }
+
+  // 步骤代理：按非父步骤推导状态；有 doing/pending → running；
+  // 仅 blocked（无 doing/pending）→ waiting；全 done → completed。
+  const byStepAgent = new Map();
+  for (const s of steps) {
+    const name = String(s.agent || '').trim();
+    if (!name) continue;
+    if (!byStepAgent.has(name)) byStepAgent.set(name, []);
+    byStepAgent.get(name).push(s);
+  }
+  for (const [name, ss] of byStepAgent) {
+    const hasDoingOrPending = ss.some((s) => s.status === 'doing' || s.status === 'pending');
+    const hasBlocked = ss.some((s) => s.status === 'blocked');
+    const allDone = ss.every((s) => s.status === 'done');
+    let status = 'running';
+    if (allDone) status = 'completed';
+    else if (hasBlocked && !hasDoingOrPending) status = 'waiting';
+    const doing = ss.find((s) => s.status === 'doing');
+    const entry = byName.get(name) || seed(name, '');
+    if (!byName.has(name)) byName.set(name, entry);
+    if (entry.status !== 'completed') entry.status = status;
+    if (!entry.current && doing) entry.current = doing.title;
+    if (entry.updatedAtMs == null) entry.updatedAtMs = null;
+  }
+
+  // 活跃 run 代理：取最新活跃 run（mtime 最大）覆盖 phase/progress/stepId/runId。
+  const activeRuns = runs.filter(isRunActive).sort((a, b) => b.mtimeMs - a.mtimeMs);
+  for (const r of activeRuns) {
+    const name = String(r.agent || '').trim();
+    if (!name) continue;
+    const entry = byName.get(name) || seed(name, r.role);
+    byName.set(name, entry);
+    entry.active = true;
+    entry.status = 'running';
+    entry.role = entry.role || r.role || '';
+    entry.phase = r.phase || entry.phase || '';
+    entry.progress = r.progress || entry.progress || '';
+    entry.stepId = r.stepId || entry.stepId || '';
+    entry.runId = r.runId || entry.runId || '';
+    entry.current = entry.current || r.phase || r.progress || '';
+    entry.updatedAtMs = Math.max(Number(entry.updatedAtMs) || 0, r.mtimeMs);
+  }
+
+  // 非活跃 run 代理：代理没有步骤时按 run status 映射（done→completed，其余→waiting）。
+  for (const r of runs.filter((x) => RUN_DONE_STATUSES.has(x.status))) {
+    const name = String(r.agent || '').trim();
+    if (!name || byName.has(name)) continue;
+    const mapped = r.status === 'done' || r.status === 'completed' ? 'completed' : 'waiting';
+    byName.set(name, {
+      ...seed(name, r.role),
+      status: mapped,
+      current: r.phase || r.progress || '',
+      phase: r.phase || '',
+      progress: r.progress || '',
+      stepId: r.stepId || '',
+      runId: r.runId || '',
+      completedAt: mapped === 'completed' ? fmtHHmm(r.mtimeMs) : '',
+      updatedAtMs: r.mtimeMs,
+    });
+  }
+
+  return [...byName.values()];
+}
+
+function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: [], steps: [] }, runs = []) {
   const obj = raw && typeof raw === 'object' ? raw : {};
   const status = STATUSES.has(obj.status) ? obj.status : 'running';
   const now = Date.now();
@@ -697,6 +809,19 @@ function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: 
   for (const s of steps) s.hasChildren = parentIds.has(s.id);
   const leafSteps = steps.filter((s) => !s.hasChildren);
 
+  // 心跳 runs：归一化活跃标记与 HH:mm；lastActivityAt = max(台账文件 mtime, 全部 run mtime)。
+  const taskRuns = runs.map((r) => ({
+    ...r,
+    updatedAt: fmtHHmm(r.mtimeMs),
+    updatedAtMs: r.mtimeMs,
+    active: isRunActive(r),
+  }));
+  const taskActiveRuns = taskRuns.filter((r) => r.active);
+  const lastActivityAt = taskRuns.reduce((m, r) => Math.max(m, r.mtimeMs), refMs);
+  const activeRunMtime = taskActiveRuns.reduce((m, r) => Math.max(m, r.mtimeMs), 0);
+
+  const baseAgents = Array.isArray(obj.agents) ? obj.agents.map((a, i) => normalizeAgent(a, i, refMs, id)) : [];
+
   const aggregate = aggregateStepEstimates(leafSteps, {
     historySteps,
     tags: taskTags,
@@ -727,6 +852,7 @@ function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: 
   const task = {
     id,
     title: String(obj.title || '未命名任务'),
+    sourceApp: String(obj.sourceApp || ''),
     project: String(obj.project || ''),
     conversation: String(obj.conversation || ''),
     agent: String(obj.agent || ''),
@@ -738,7 +864,10 @@ function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: 
     completed: normalizeItems(obj.completed, refMs),
     pending: normalizeItems(obj.pending, refMs),
     waiting: normalizeItems(obj.waiting, refMs),
-    agents: Array.isArray(obj.agents) ? obj.agents.map((a, i) => normalizeAgent(a, i, refMs, id)) : [],
+    agents: mergeAgents(baseAgents, steps, runs),
+    runs: taskRuns,
+    activeRuns: taskActiveRuns,
+    lastActivityAt,
     steps,
     tags: taskTags,
     tagsInferred,
@@ -774,7 +903,8 @@ function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: 
   }
   // 分级兜底：3 分钟无更新先标“长时间无进展”（保持运行中，不判中断）；
   // 30 分钟仍无台账且无活跃运行心跳才标“已中断”；之后恢复写入或心跳刷新会自动恢复。
-  const activityRefMs = Math.max(refMs, Number(latestRunMtime) || 0);
+  // 续命口径只认活跃心跳；lastActivityAt 供展示/排序/staleCount 使用，包含全部 run mtime。
+  const activityRefMs = Math.max(refMs, activeRunMtime);
   if (['planning', 'running', 'completing'].includes(task.status)
     && !allStepsDone) {
     if (now - activityRefMs > NO_PROGRESS_MS) {
@@ -931,35 +1061,30 @@ function readTasks() {
         taskCacheStats.misses += 1;
       }
       const taskId = file.replace(/\.json$/i, '');
+      const runs = readRuns(taskId);
+      const runSig = runs.map((r) => r.runId + ':' + r.mtimeMs + ':' + r.size).join('|');
       const cachedNorm = taskNormalizedCache.get(full);
       const baseMatches = cachedNorm
         && cachedNorm.mtimeMs === stat.mtimeMs
         && cachedNorm.size === stat.size
         && cachedNorm.birthtimeMs === birthtimeMs
+        && cachedNorm.runSig === runSig
         && cachedNorm.historyGen === historyEntry.gen
         && cachedNorm.obsRev === obsRevision;
       let task = null;
-      let runMtime = 0;
-      if (baseMatches && (cachedNorm.task.status === 'completed' || cachedNorm.task.status === 'error' || cachedNorm.task.status === 'terminated')) {
+      if (baseMatches && (cachedNorm.task.status === 'completed' || cachedNorm.task.status === 'error' || cachedNorm.task.status === 'terminated' || cachedNorm.task.status === 'stalled')) {
         task = cachedNorm.task;
         taskCacheStats.normalizedHits += 1;
-      } else if (baseMatches && cachedNorm.task.status === 'stalled') {
-        runMtime = latestActiveRunMtime(taskId);
-        if (cachedNorm.runMtime === runMtime) {
-          task = cachedNorm.task;
-          taskCacheStats.normalizedHits += 1;
-        }
       }
       if (!task) {
-        if (!runMtime) runMtime = latestActiveRunMtime(taskId);
-        task = normalizeTask(raw, taskId, stat.mtimeMs, stat.birthtimeMs || stat.ctimeMs, historyEntry.data, runMtime);
+        task = normalizeTask(raw, taskId, stat.mtimeMs, stat.birthtimeMs || stat.ctimeMs, historyEntry.data, runs);
         taskCacheStats.normalizedMisses += 1;
         if (!ACTIVE.has(task.status)) {
           taskNormalizedCache.set(full, {
             mtimeMs: stat.mtimeMs,
             size: stat.size,
             birthtimeMs,
-            runMtime,
+            runSig,
             historyGen: historyEntry.gen,
             obsRev: obsRevision,
             task,
@@ -997,7 +1122,7 @@ function readTasks() {
     const aa = ACTIVE.has(a.status) ? 0 : 1;
     const bb = ACTIVE.has(b.status) ? 0 : 1;
     if (aa !== bb) return aa - bb;
-    return (b.updatedAt || 0) - (a.updatedAt || 0);
+    return (b.lastActivityAt || b.updatedAt || 0) - (a.lastActivityAt || a.updatedAt || 0);
   });
   return { tasks: list, errors };
 }
@@ -1144,7 +1269,7 @@ function startPusher() {
         errors: data.errors,
         activeCount: data.tasks.filter((t) => ACTIVE.has(t.status)).length,
         totalCount: data.tasks.length,
-        staleCount: data.tasks.filter((t) => ACTIVE.has(t.status) && now - (t.updatedAt || 0) > 45000).length,
+        staleCount: data.tasks.filter((t) => ACTIVE.has(t.status) && now - (t.lastActivityAt || t.updatedAt || 0) > 45000).length,
         terminated: Object.fromEntries([...terminatedTasks.entries()].slice(-500)),
       };
       const snapshot = { ok: true, serverTime: now, sentAt: now, ...baseMeta, tasks: data.tasks };
@@ -1242,6 +1367,273 @@ function startPusher() {
   console.log('[push] 已启用云端同步：' + u.origin + u.pathname);
 }
 
+function buildReminders() {
+  const data = readTasks();
+  let currentTaskId = '';
+  try {
+    const p = JSON.parse(fs.readFileSync(POINTER_FILE, 'utf8'));
+    currentTaskId = String(p && p.lastTaskId || '');
+  } catch (e) { /* 没有当前任务指针 */ }
+  const scriptPath = path.join(DIR, 'scripts', 'progress.mjs');
+  const reminders = [];
+  const collect = (t) => {
+    if (!t || t.status === 'terminated' || t.terminated) return;
+    const steps = Array.isArray(t.steps) ? t.steps.filter(Boolean) : [];
+    const pending = steps.filter((s) => s.status !== 'done');
+    if (t.status === 'completed' && pending.length === 0) return;
+    let reason = '';
+    let severity = 'info';
+    if (t.status === 'completed' && pending.length) {
+      severity = 'warn';
+      reason = `任务已标记 completed，但仍有 ${pending.length} 个步骤未完成`;
+    } else if (t.status === 'stalled' || t.stalled) {
+      severity = 'warn';
+      reason = `任务已中断（长时间无更新），仍有 ${pending.length} 个步骤未完成`;
+    } else if (t.status === 'waiting' || t.status === 'error') {
+      severity = 'warn';
+      reason = `任务处于 ${t.status}，仍有 ${pending.length} 个步骤未收尾`;
+    } else if (!pending.length) {
+      severity = 'warn';
+      reason = '所有步骤已完成，但任务尚未收尾为 completed';
+    } else if (t.noProgress) {
+      severity = 'warn';
+      reason = `超过 3 分钟无新进展，仍有 ${pending.length} 个步骤未完成`;
+    } else {
+      reason = `任务仍在进行中，还有 ${pending.length} 个步骤未完成`;
+    }
+    const nextStep = pending[0] || null;
+    const taskFlag = currentTaskId ? '' : ` --task ${t.id}`;
+    const suggestion = nextStep
+      ? `node "${scriptPath}" step ${nextStep.id} done --result "..."${taskFlag}`
+      : `node "${scriptPath}" finish --status completed${taskFlag}`;
+    reminders.push({
+      taskId: String(t.id),
+      title: String(t.title || ''),
+      status: String(t.status || ''),
+      severity,
+      reason,
+      pendingSteps: pending.map((s) => ({ id: String(s.id), title: String(s.title || ''), status: String(s.status || '') })),
+      suggestion,
+      message: `[进度提醒] ${t.title || t.id}（${t.status}）：${reason}`,
+    });
+  };
+  const current = currentTaskId ? data.tasks.find((t) => String(t.id) === currentTaskId) : null;
+  if (current) collect(current);
+  else for (const t of data.tasks) {
+    if (ACTIVE.has(t.status) || t.status === 'stalled' || t.status === 'error') collect(t);
+  }
+  return { ok: true, serverTime: Date.now(), currentTaskId: currentTaskId || null, count: reminders.length, reminders };
+}
+
+// ── Hooks 活动上报（注册表驱动：源差异集中在 hooks/sources.mjs） ────────────
+// 只把活动写入现有 runs/<taskId>/<runId>.json 心跳，复用“台账 mtime + runs 心跳”综合检测；
+// 不新建/修改 tasks/*.json，不读取或回显 prompt / tool_input / tool_response / last_assistant_message。
+// 新增软件只需在 hooks/sources.mjs 追加一条源配置，本文件的端点/校验/落盘流程不变。
+const HOOK_MAX_BODY = 32768;
+
+function readHookPointer() {
+  try {
+    const p = JSON.parse(fs.readFileSync(POINTER_FILE, 'utf8'));
+    return {
+      lastTaskId: String((p && p.lastTaskId) || ''),
+      byConversation: p && p.byConversation && typeof p.byConversation === 'object' ? p.byConversation : {},
+    };
+  } catch (e) { return { lastTaskId: '', byConversation: {} }; }
+}
+
+function readRawTaskRaw(taskId) {
+  try { return JSON.parse(fs.readFileSync(path.join(TASKS_DIR, `${taskId}.json`), 'utf8')); }
+  catch (e) { return null; }
+}
+
+function hookIsTerminated(t) { return !t || t.status === 'terminated' || t.terminated === true; }
+
+function hookCleanStr(value, limit) {
+  if (typeof value !== 'string') return '';
+  const s = value.replace(/\s+/g, ' ').trim();
+  return s.length > limit ? s.slice(0, limit - 1) + '…' : s;
+}
+
+function hookBasename(p) {
+  const n = String(p || '').replace(/[\\/]+$/, '');
+  const i = Math.max(n.lastIndexOf('\\'), n.lastIndexOf('/'));
+  return n.slice(i + 1);
+}
+
+function hookSameOrSubdir(parentDir, childDir) {
+  const norm = (x) => path.resolve(x).replace(/[\\/]+$/, '').toLowerCase();
+  const p = norm(parentDir);
+  const c = norm(childDir);
+  return c === p || c.startsWith(p + path.sep);
+}
+
+function matchHookTask(tasks, pointer, { taskIdArg, sessionId, cwd }) {
+  const alive = tasks.filter((t) => !hookIsTerminated(t));
+  // 1. task_id 精确匹配（必须是现有任务 id）
+  if (taskIdArg) {
+    const hit = alive.find((t) => t.id === taskIdArg);
+    if (hit) return hit;
+  }
+  // 2. session_id 匹配 conversation，或 pointer.byConversation 指向的任务
+  if (sessionId) {
+    const byConv = alive.find((t) => (t.conversation || '').trim() === sessionId);
+    if (byConv) return byConv;
+    const pointed = pointer.byConversation[sessionId];
+    if (typeof pointed === 'string' && pointed) {
+      const hit = alive.find((t) => t.id === pointed);
+      if (hit) return hit;
+    }
+  }
+  // 3. cwd 匹配：basename 相等，或任务 JSON 的 cwd 为其父目录；多候选取最近活动。
+  if (cwd) {
+    const candidates = [];
+    for (const t of alive) {
+      const project = (t.project || '').trim().toLowerCase();
+      if (project && project === hookBasename(cwd).toLowerCase()) { candidates.push(t); continue; }
+      const raw = readRawTaskRaw(t.id);
+      if (raw && typeof raw.cwd === 'string' && raw.cwd.trim()) {
+        if (path.resolve(raw.cwd).toLowerCase() === path.resolve(cwd).toLowerCase() || hookSameOrSubdir(raw.cwd, cwd)) candidates.push(t);
+      }
+    }
+    if (candidates.length) {
+      candidates.sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0));
+      return candidates[0];
+    }
+  }
+  // 4. 当前任务指针兜底（必须仍处于 ACTIVE）
+  if (pointer.lastTaskId) {
+    const hit = alive.find((t) => t.id === pointer.lastTaskId);
+    if (hit && ACTIVE.has(hit.status)) return hit;
+  }
+  return null;
+}
+
+function hookRunId(sessionId, runPrefix) {
+  return runPrefix + crypto.createHash('sha1').update(sessionId).digest('hex').slice(0, 12);
+}
+
+function doingStepId(task) {
+  const doing = (task.steps || []).find((s) => s && s.status === 'doing');
+  return doing ? doing.id : '';
+}
+
+function writeHookRunRecord(task, runId, { agent, role, source, event, phase, progress, status, stepId }) {
+  const dir = path.join(DATA_DIR, 'runs', task.id);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${runId}.json`);
+  const record = {
+    taskId: task.id,
+    runId,
+    stepId: stepId || '',
+    agent,
+    role,
+    source,
+    event,
+    phase,
+    progress,
+    status,
+    lastError: '',
+    errorCount: 0,
+  };
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(record, null, 2) + '\n', 'utf8');
+  fs.renameSync(tmp, file);
+  return record;
+}
+
+// 会话切换防残留：同一 session 的旧活跃 run 若挂在其他任务下，置为 done。
+// stopAll 为 true（Stop 事件）时，该 runId 在所有任务下都置 done。
+// runPrefix 限定只处理本源（豆包工作 / Trae）的心跳文件，closePhase 为关闭时的相位文案。
+function closeStaleHookRuns(runId, keepTaskId, stopAll, { runPrefix, closePhase }) {
+  const runsRoot = path.join(DATA_DIR, 'runs');
+  let taskDirs;
+  try { taskDirs = fs.readdirSync(runsRoot); } catch (e) { return; }
+  for (const taskDir of taskDirs) {
+    const taskDirPath = path.join(runsRoot, taskDir);
+    let st;
+    try { st = fs.statSync(taskDirPath); } catch (e) { continue; }
+    if (!st.isDirectory()) continue;
+    const file = path.join(taskDirPath, `${runId}.json`);
+    if (!path.basename(file).startsWith(runPrefix)) continue;
+    let prev;
+    try { prev = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { continue; }
+    if (!prev || typeof prev !== 'object') continue;
+    if (!stopAll && taskDir === keepTaskId) continue;
+    const prevStatus = String(prev.status || 'running').toLowerCase();
+    if (RUN_DONE_STATUSES.has(prevStatus)) continue;
+    const record = { ...prev, status: 'done', phase: closePhase, progress: '' };
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(record, null, 2) + '\n', 'utf8');
+    fs.renameSync(tmp, file);
+  }
+}
+
+// Hooks 端点主体：所有软件共用，差异全部由 hooks/sources.mjs 的源配置决定。
+// sourceId 为 URL 里的源标识（同时作为响应与 run 记录的 source 字段）。
+function handleHookRequest(req, res, source, sourceId) {
+  if (req.method !== 'POST') {
+    res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok: false, error: 'method not allowed' }));
+    return;
+  }
+  let raw = '';
+  let size = 0;
+  let tooLarge = false;
+  req.on('data', (chunk) => {
+    size += chunk.length;
+    if (size <= HOOK_MAX_BODY) raw += chunk.toString('utf8');
+    else tooLarge = true;
+  });
+  req.on('end', () => {
+    const sendJson = (code, obj) => {
+      res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(obj));
+    };
+    try {
+      if (tooLarge) return sendJson(400, { ok: false, error: 'payload too large' });
+      let body;
+      try { body = JSON.parse(raw || '{}'); } catch (e) { return sendJson(400, { ok: false, error: 'bad json' }); }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return sendJson(400, { ok: false, error: 'bad json' });
+
+      // 事件：既支持软件原始事件名（经 aliases 映射），也支持标准事件名（prompt/tool_start/...）。
+      const event = String(body.event || body.hook_event_name || '').trim();
+      const canonical = resolveHookEvent(source, event);
+      if (!canonical || !source.events || !source.events[canonical]) return sendJson(400, { ok: false, error: 'invalid event' });
+      const sessionId = String(body.session_id == null ? '' : body.session_id).trim();
+      if (!sessionId || sessionId.length > 200) return sendJson(400, { ok: false, error: 'invalid session_id' });
+
+      // 仅提取白名单字符串字段；prompt / tool_input / tool_response / last_assistant_message 等敏感字段一律不读取。
+      const fields = {};
+      for (const [key, limit] of Object.entries(source.fields || {})) {
+        fields[key] = hookCleanStr(body[key], limit);
+      }
+      if (!fields.cwd && source.workspaceRootsFallback) {
+        const roots = Array.isArray(body.workspace_roots) ? body.workspace_roots : [];
+        if (typeof roots[0] === 'string') fields.cwd = hookCleanStr(roots[0], 512);
+      }
+      const taskIdArg = typeof body.task_id === 'string' ? body.task_id.trim().slice(0, 200) : '';
+
+      const data = readTasks();
+      const pointer = readHookPointer();
+      const matched = matchHookTask(data.tasks, pointer, { taskIdArg, sessionId, cwd: fields.cwd });
+      if (!matched) {
+        return sendJson(200, { ok: true, source: sourceId, event, canonical, matched: false });
+      }
+      const runId = hookRunId(sessionId, source.runPrefix);
+      const isStop = canonical === 'turn_end';
+      closeStaleHookRuns(runId, matched.id, isStop, { runPrefix: source.runPrefix, closePhase: source.switchPhase });
+      const map = describeHookEvent(source, canonical, fields.tool_name);
+      writeHookRunRecord(matched, runId, {
+        agent: source.agent, role: source.role, source: sourceId, event: canonical,
+        phase: map.phase, progress: map.progress, status: map.status, stepId: doingStepId(matched),
+      });
+      return sendJson(200, { ok: true, source: sourceId, event, canonical, matched: true, taskId: matched.id, runId, status: map.status });
+    } catch (e) {
+      return sendJson(500, { ok: false, error: 'internal error' });
+    }
+  });
+}
+
 function startServer(port) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
@@ -1315,6 +1707,24 @@ function startServer(port) {
       });
       return;
     }
+    // Hooks 活动上报：通用路由 /api/hooks/<source>，source 由 hooks/sources.mjs 注册表解析；
+    // /api/hooks/doubao-work、/api/hooks/trae 即该路由的两个内置特例。只写 runs 心跳，不改动任务台账。
+    if (url.pathname.startsWith('/api/hooks/')) {
+      const sourceId = url.pathname.slice('/api/hooks/'.length).replace(/\/+$/, '');
+      const source = getHookSource(sourceId);
+      if (!source) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: false, error: 'unknown source' }));
+        return;
+      }
+      handleHookRequest(req, res, source, sourceId);
+      return;
+    }
+    if (url.pathname === '/api/reminders') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(buildReminders()));
+      return;
+    }
     if (url.pathname === '/api/state' || url.pathname === '/state.json') {
       const firstHeartbeat = !seenHeartbeat;
       lastStateAt = Date.now();
@@ -1326,7 +1736,7 @@ function startServer(port) {
       const data = readTasks();
       const activeCount = data.tasks.filter((t) => ACTIVE.has(t.status)).length;
       const nowMs = Date.now();
-      const staleCount = data.tasks.filter((t) => ACTIVE.has(t.status) && nowMs - (t.updatedAt || 0) > 45000).length;
+      const staleCount = data.tasks.filter((t) => ACTIVE.has(t.status) && nowMs - (t.lastActivityAt || t.updatedAt || 0) > 45000).length;
       const baseBody = { ok: true, tasks: data.tasks, errors: data.errors };
       const revision = crypto.createHash('sha1').update(JSON.stringify(baseBody)).digest('hex').slice(0, 16);
       const etag = '"' + revision + '"';
@@ -1419,7 +1829,7 @@ async function openWindow(browserPath, url) {
 // 找不到窗口返回 false，由调用方决定是否新开窗口。
 function focusWindow() {
   try {
-    const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'focus-monitor.ps1'), '-Title', 'Agent 实时进度'], { encoding: 'utf8', timeout: 8000, windowsHide: true });
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'focus-monitor.ps1'), '-Title', '任务进度监控程序'], { encoding: 'utf8', timeout: 8000, windowsHide: true });
     const out = String(r.stdout || '').trim();
     if (out) console.log('[focus] ' + out.split(/\r?\n/).pop());
     return r.status === 0;
