@@ -1,11 +1,8 @@
-' Agent progress monitor service launcher (background, no window, no page).
-' Starts monitor.mjs as a resident local service; the page shortcut opens/focuses the UI.
+' 任务进度监控程序 —— 后台服务启动入口（无窗口、无黑框）。
+' 隐藏调用 launcher-feedback.ps1 -Mode service：已运行提示“已在运行”，未运行则后台拉起并提示“已启动/启动失败”。
 Option Explicit
-Dim shell, nodeExe, monitorDir, monitorJs, cmd
+Dim shell, scriptDir, cmd
 Set shell = CreateObject("WScript.Shell")
-monitorDir = "D:\Code\Project\vibe\agent-monitor"
-nodeExe = "C:\Users\lenovo\.workbuddy\binaries\node\versions\22.22.2-6\node.exe"
-monitorJs = monitorDir & "\monitor.mjs"
-shell.CurrentDirectory = monitorDir
-cmd = """" & nodeExe & """ """ & monitorJs & """"
+scriptDir = Left(WScript.ScriptFullName, InStrRev(WScript.ScriptFullName, "\"))
+cmd = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & scriptDir & "launcher-feedback.ps1"" -Mode service"
 shell.Run cmd, 0, False

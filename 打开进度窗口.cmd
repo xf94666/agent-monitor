@@ -1,7 +1,4 @@
 @echo off
-setlocal
-set "NODE=C:\Users\user\.workbuddy\binaries\node\versions\22.22.2-6\node.exe"
-set "DIR=<repo>"
-rem Window-bound mode: closing the progress window stops the local service; double-click again to reopen.
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%NODE%' -ArgumentList '%DIR%\monitor.mjs','--tie-window','--open' -WorkingDirectory '%DIR%' -WindowStyle Hidden"
+rem 任务进度监控程序 —— 进度页面入口；隐藏调用反馈脚本，避免控制台黑框。
+powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0launcher-feedback.ps1" -Mode page
 endlocal
