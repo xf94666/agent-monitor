@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent 实时进度</title>
+<title>任务进度监控程序</title>
 <style>
   :root {
     --bg: #0b1118; --panel: #111c28; --panel2: #0e1822; --line: #223447;
@@ -175,6 +175,14 @@
   .recent-wrap[open] > summary::before { content: "▾ "; }
   .recent-wrap > summary:hover { color: var(--text); border-color: var(--accent); }
   .recent-wrap .task-card { margin-top: 10px; }
+  .completed-panel { margin-top: 14px; }
+  .completed-toggle { cursor: pointer; display: flex; align-items: center; gap: 6px; width: 100%; color: var(--muted); font-size: 12.5px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 10px; background: var(--panel2); }
+  .completed-toggle:hover { color: var(--text); border-color: var(--accent); }
+  .completed-toggle .toggle-icon { font-size: 11px; }
+  .completed-toggle .toggle-icon::before { content: "▸"; }
+  .completed-toggle[aria-expanded="true"] .toggle-icon::before { content: "▾"; }
+  .completed-body { margin-top: 10px; }
+  .completed-body[hidden] { display: none; }
   .empty-active { text-align: center; padding: 34px 20px; }
   .empty-active b { display: block; font-size: 16px; margin-bottom: 6px; color: var(--text); }
   .empty-active p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
@@ -197,7 +205,7 @@
 <body>
 <div class="wrap">
   <header>
-    <div class="brand"><i>A</i>Agent 实时进度</div>
+    <div class="brand"><i>监</i>任务进度监控程序</div>
     <div class="head-right">
       <button id="refreshBtn" class="theme-btn" type="button" title="立即读取最新任务文件">↻ 刷新</button>
       <button id="themeBtn" class="theme-btn" type="button">🌙 切换到夜间</button>
@@ -224,6 +232,9 @@
   const isTerminatedTask = (t) => !!(t && (t.status === 'terminated' || t.terminated === true));
   let lastSig = '';
   let confirmTermId = '';
+  // 已完成任务折叠面板：默认收起；用户手动展开后，2 秒轮询重绘保持展开。
+  const COMPLETED_LIMIT = 10;
+  let completedExpanded = false;
   let terminatingId = '';
   let terminateError = '';
   const themeBtn = $('themeBtn');
@@ -1055,36 +1066,46 @@
     });
   }
 
+  // 已完成任务折叠面板：只渲染最近 COMPLETED_LIMIT 个，更早的旧任务不进入 DOM；默认收起，展开状态跨轮询重绘保持。
+  function completedPanelHtml(completed) {
+    const visible = completed.slice(0, COMPLETED_LIMIT);
+    const rows = visible.map((t) => doneRowHtml(t)).join('');
+    return `<section class="completed-panel" data-role="completed-panel" data-testid="completed-panel">
+      <button type="button" class="completed-toggle" data-role="completed-toggle" aria-expanded="false">
+        <span class="toggle-icon" aria-hidden="true"></span>已完成任务（最近 ${visible.length} 个 / 共 ${completed.length} 个）
+      </button>
+      <div class="completed-body" data-role="completed-body" hidden>
+        <div class="done-rows">${rows}</div>
+      </div>
+    </section>`;
+  }
+
+  function applyCompletedPanelState(root) {
+    const panel = root.querySelector('[data-role="completed-panel"]');
+    if (!panel) return;
+    const body = panel.querySelector('[data-role="completed-body"]');
+    const toggle = panel.querySelector('[data-role="completed-toggle"]');
+    if (body) body.hidden = !completedExpanded;
+    if (toggle) toggle.setAttribute('aria-expanded', String(completedExpanded));
+  }
+
   function render(payload) {
     const allTasks = (Array.isArray(payload.tasks) ? payload.tasks : []).filter((t) => !isTerminatedTask(t));
     const errors = Array.isArray(payload.errors) ? payload.errors : [];
     const active = allTasks.filter((t) => ACTIVE.has(t.status));
     const stalled = allTasks.filter((t) => t.status === 'stalled')
       .sort((a, b) => Number(b.lastActivityAt || b.updatedAt || 0) - Number(a.lastActivityAt || a.updatedAt || 0));
-    // 已完成任务列表：按更新时间倒序全部显示（旧任务也要能看到“补估 · 低置信”或“暂无预估（历史任务未记录）”，不能因只显示最新 1 个而看不到）。
+    // 已完成任务：按 lastActivityAt/updatedAt 倒序；页面只渲染最近 COMPLETED_LIMIT 个，更早旧任务不进入 DOM。
     const completed = allTasks
       .filter((t) => t.status === 'completed')
       .sort((a, b) => Number(b.lastActivityAt || b.updatedAt || 0) - Number(a.lastActivityAt || a.updatedAt || 0));
-    const latestDone = completed[0] || null;
-    const RECENT_DONE_ROWS = 4;
     const sig = JSON.stringify(active) + JSON.stringify(stalled) + JSON.stringify(errors) + JSON.stringify(completed.map((t) => [t.id, t.updatedAt, t.lastActivityAt || 0]));
     if (sig !== lastSig) {
       lastSig = sig;
       let html = '';
       if (!active.length && !stalled.length) {
-        if (latestDone) {
-          const older = completed.slice(1);
-          const vis = older.slice(0, RECENT_DONE_ROWS);
-          const rest = older.slice(RECENT_DONE_ROWS);
-          const k = Math.min(RECENT_DONE_ROWS, older.length);
-          html += `<div class="recent-note">已完成任务（共 ${completed.length} 个）：最近完成的 1 个展开显示，更早的紧凑显示最近 ${k} 个（其余折叠）。</div>`;
-          html += taskHtml(latestDone, { recent: true, serverTime: payload.serverTime });
-          if (vis.length) {
-            html += `<div class="section-title">更早的已完成任务（${older.length}）</div><div class="done-rows">${vis.map(doneRowHtml).join('')}</div>`;
-          }
-          if (rest.length) {
-            html += `<details class="recent-wrap"><summary>其余 ${rest.length} 个已完成任务（点开查看）</summary><div class="done-rows">${rest.map(doneRowHtml).join('')}</div></details>`;
-          }
+        if (completed.length) {
+          html += completedPanelHtml(completed);
         } else {
           html += `<div class="card empty-active">
             <b>当前没有进行中的任务</b>
@@ -1098,12 +1119,7 @@
           html += stalled.map((t) => taskHtml(t, { serverTime: payload.serverTime })).join('');
         }
         if (completed.length) {
-          const vis = completed.slice(0, RECENT_DONE_ROWS);
-          const rest = completed.slice(RECENT_DONE_ROWS);
-          html += `<div class="section-title">已完成任务（最近 ${vis.length} 个 / 共 ${completed.length} 个）</div><div class="done-rows">${vis.map(doneRowHtml).join('')}</div>`;
-          if (rest.length) {
-            html += `<details class="recent-wrap"><summary>其余 ${rest.length} 个已完成任务（点开查看）</summary><div class="done-rows">${rest.map(doneRowHtml).join('')}</div></details>`;
-          }
+          html += completedPanelHtml(completed);
         }
       }
       if (errors.length) {
@@ -1111,6 +1127,7 @@
       }
       const scrollState = captureScroll();
       $('tasks').innerHTML = html;
+      applyCompletedPanelState($('tasks'));
       restoreScroll(scrollState);
     }
     tickElapsed();
@@ -1275,6 +1292,12 @@
 
   const tasksRoot = $('tasks');
   if (tasksRoot) tasksRoot.addEventListener('click', (ev) => {
+    const cToggle = ev.target && ev.target.closest ? ev.target.closest('[data-role="completed-toggle"]') : null;
+    if (cToggle) {
+      completedExpanded = !completedExpanded;
+      applyCompletedPanelState(tasksRoot);
+      return;
+    }
     const btn = ev.target && ev.target.closest ? ev.target.closest('[data-terminate],[data-terminate-confirm],[data-terminate-cancel]') : null;
     if (!btn) return;
     if (btn.hasAttribute('data-terminate-cancel')) {

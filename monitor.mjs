@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Agent 实时进度窗口（固定本机工具）：单窗口同时显示多个对话 / 多个代理的任务进度。
+// 任务进度监控程序（固定本机工具）：单窗口同时显示多个对话 / 多个代理的任务进度。
 // 每个任务在 tasks/ 下用独立 JSON 文件记录，互不覆盖；页面每 2 秒读取 /api/state。
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -1829,7 +1829,7 @@ async function openWindow(browserPath, url) {
 // 找不到窗口返回 false，由调用方决定是否新开窗口。
 function focusWindow() {
   try {
-    const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'focus-monitor.ps1'), '-Title', 'Agent 实时进度'], { encoding: 'utf8', timeout: 8000, windowsHide: true });
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'focus-monitor.ps1'), '-Title', '任务进度监控程序'], { encoding: 'utf8', timeout: 8000, windowsHide: true });
     const out = String(r.stdout || '').trim();
     if (out) console.log('[focus] ' + out.split(/\r?\n/).pop());
     return r.status === 0;
