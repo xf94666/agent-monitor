@@ -144,6 +144,24 @@ async function readCompleted(cdp) {
   })())`));
 }
 
+async function readTabletLayout(cdp) {
+  return JSON.parse(await evalJs(cdp, `JSON.stringify((() => {
+    const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+    const rail = document.querySelector('.rail-col');
+    const detailCol = document.getElementById('detailCol');
+    const detailCard = document.querySelector('[data-role="task-detail-card"]');
+    const completed = document.getElementById('completedList');
+    const items = completed ? completed.querySelector('.completed-items') : null;
+    const cs = items ? getComputedStyle(items) : null;
+    return {
+      rail: rect(rail), detailCol: rect(detailCol), detailCard: rect(detailCard), completed: rect(completed), items: rect(items),
+      itemsOverflowY: cs ? cs.overflowY : '', itemsMaxHeight: cs ? cs.maxHeight : '',
+      railDisplay: rail ? getComputedStyle(rail).display : '',
+      viewportWidth: window.innerWidth, viewportHeight: window.innerHeight
+    };
+  })())`));
+}
+
 async function shoot(cdp, name) {
   const r = await cdp('Page.captureScreenshot', { format: 'png', deviceScaleFactor: 2 });
   fs.writeFileSync(path.join(EVID, name), Buffer.from(r.result.data, 'base64'));
@@ -230,6 +248,16 @@ async function main() {
     c = await readCompleted(cdp);
     check('05 平板视口下列表可见且展开', c.hidden === false && c.expanded === 'true' && c.ids.length === 10, JSON.stringify(c));
     check('05 平板计数文案「最近 10 个 / 共 14 个」', c.count === '最近 10 个 / 共 14 个', JSON.stringify(c));
+    const layout = await readTabletLayout(cdp);
+    check('05 平板恢复左列任务、右列详情两栏布局', layout.railDisplay === 'flex' && layout.rail && layout.detailCard &&
+      layout.rail.width >= 250 && layout.detailCard.width >= 480 && layout.detailCard.left >= layout.rail.right + 8,
+      JSON.stringify(layout));
+    check('05 已完成面板留在左列，不抢占右侧详情宽度', layout.completed && layout.detailCol &&
+      layout.completed.right <= layout.detailCol.left - 8 && layout.completed.bottom <= layout.detailCol.bottom + 1,
+      JSON.stringify(layout));
+    check('05 展开的已完成列表在左列内部滚动，详情保持完整高度', layout.itemsOverflowY === 'auto' &&
+      layout.itemsMaxHeight !== 'none' && layout.detailCard && layout.detailCard.height >= 500,
+      JSON.stringify(layout));
     await shoot(cdp, 'tablet-completed-expanded-1024x768.png');
     await shootTall(cdp, 1024, 2200, false, 'tablet-completed-expanded-1024x768-tall.png');
     await cdp('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 2, mobile: false });
