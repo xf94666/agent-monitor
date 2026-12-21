@@ -25,7 +25,7 @@ node monitor.mjs            # 启动本机看板，默认 18741 端口
 node cloud.mjs              # 本机试跑云端中转（需配 MONITOR_SYNC_KEY / MONITOR_AUTH_URL）
 ```
 
-窗口启动/聚焦：`launch-monitor.vbs`、`focus-monitor.ps1`、`打开进度窗口.cmd`。
+后台服务启动：`launch-monitor-service.vbs`；打开/切换页面：`launch-monitor.vbs`；聚焦窗口：`focus-monitor.ps1`；兼容命令：`打开进度窗口.cmd`。桌面快捷方式：`Agent 监控程序`（只启动后台服务）、`Agent 进度页面`（打开或切换到页面）。
 
 ### 开启云端推送
 
