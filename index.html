@@ -1282,7 +1282,7 @@
           stamp.textContent = '无法读取本机进度服务';
         }
         stamp.className = 'err';
-        setConn('down', '连接断开，正在自动重连…');
+        setConn('down', '无法连接监控服务，正在自动重连…');
         const delay = RETRY_DELAYS[Math.min(retryIndex, RETRY_DELAYS.length - 1)];
         retryIndex = Math.min(retryIndex + 1, RETRY_DELAYS.length - 1);
         scheduleNext(delay);

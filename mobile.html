@@ -767,7 +767,7 @@
         <div class="status-line"><span id="syncDot" class="dot"></span><span id="syncText">连接中…</span></div>
         <div class="header-stats" id="headerStats"></div>
       </header>
-      <div id="netBanner" class="banner" hidden>网络断开，正在自动重连…</div>
+      <div id="netBanner" class="banner" hidden>无法连接服务器，正在自动重连…</div>
       <div class="content-grid">
         <div class="overview-col">
           <section id="overview" data-role="overview-card" aria-label="当前任务概览"></section>
@@ -1651,7 +1651,7 @@
     var sync, kind;
     if (online) {
       kind = 'ok';
-      sync = '已连接' + (lastSeenAt ? ' · 最近在线 ' + rel(lastSeenAt, n) : '');
+      sync = '电脑端在线' + (lastSeenAt ? ' · 最近在线 ' + rel(lastSeenAt, n) : '');
     } else if (lastSeenAt > 0) {
       kind = 'offline';
       sync = '电脑端未运行 · 最近在线 ' + rel(lastSeenAt, n);
@@ -2472,7 +2472,7 @@
       })
       .catch(function (e) {
         failCount++;
-        setSync('off', '连接断开，正在重连…');
+        setSync('off', '无法连接服务器，正在重连…');
         if (!(user && user.mustChangePassword)) { var b = $('netBanner'); if (b) b.hidden = false; }
       });
   }

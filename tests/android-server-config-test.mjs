@@ -133,7 +133,7 @@ check(offline.includes('无法连接服务器'), 'offline.html 标题「无法�
 check(offline.includes('重试连接'), 'offline.html 主按钮「重试连接」');
 check(offline.includes('重新配置服务器'), 'offline.html 次按钮「重新配置服务器」');
 check(offline.includes('#0A84FF'), 'offline.html 主按钮蓝色 #0A84FF');
-check(offline.includes('当前状态') && offline.includes('离线'), 'offline.html 状态行「当前状态：离线」');
+check(offline.includes('当前状态') && offline.includes('无法连接服务器'), 'offline.html 状态行「当前状态：无法连接服务器」');
 check(offline.includes('已保存配置') && offline.includes('本机'), 'offline.html 状态行「已保存配置：本机」');
 check(offline.includes('仅保存在本机'), 'offline.html 底部本机保存提示');
 check(!/退出登录/.test(offline), 'offline.html 不提供「退出登录」假按钮');
