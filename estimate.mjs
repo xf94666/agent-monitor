@@ -685,6 +685,7 @@ export function aggregateStepEstimates(steps, opts = {}) {
         scale: leaf.estimateScale ?? leaf.scale ?? null,
         scaleDefaulted: leaf.estimateScaleDefaulted ?? leaf.scaleDefaulted ?? true,
         backfill: leaf.estimateBackfill === true,
+        actualMin: finished && num(leaf.actualMin) > 0 ? Math.max(1, num(leaf.actualMin)) : null,
         finished,
       };
     }
@@ -703,6 +704,7 @@ export function aggregateStepEstimates(steps, opts = {}) {
       scale: r.scale,
       scaleDefaulted: r.scaleDefaulted,
       backfill: r.backfill,
+      actualMin: finished && num(leaf.actualMin) > 0 ? Math.max(1, num(leaf.actualMin)) : null,
       finished,
     };
   });
@@ -734,13 +736,24 @@ export function aggregateStepEstimates(steps, opts = {}) {
   const wallAll = Math.max(...byAgent.map((g) => g.est));
   const overheadAll = overheadFor(wallAll, byAgent.length, stepEstimates.length);
   const rawAll = wallAll + overheadAll;
-  const estimateMin = round5(clamp(rawAll, 5, 600));
+  let estimateMin = round5(clamp(rawAll, 5, 600));
 
   const wallLow = Math.max(...stepEstimates.map((s) => s.lowMin));
   const wallHigh = Math.max(...stepEstimates.map((s) => s.highMin));
-  const lowMin = round5(clamp(wallLow, 5, estimateMin));
-  const highMin = round5(clamp(wallHigh, estimateMin, 600));
+  let lowMin = round5(clamp(wallLow, 5, estimateMin));
+  let highMin = round5(clamp(wallHigh, estimateMin, 600));
   const workMin = round5(stepEstimates.reduce((sum, s) => sum + s.estimateMin, 0));
+
+  // 动态进度校准：用当前任务已完成步骤的「实际 / 预估」比例修正未完成部分。
+  // 先验相当于 3 分钟预估的收缩，避免单个短步骤把剩余时间带偏；范围限制在 0.5–2.5。
+  const pacePairs = stepEstimates.filter((s) => s.finished && s.estimateMin > 0 && num(s.actualMin) > 0);
+  const paceEstSum = pacePairs.reduce((sum, s) => sum + s.estimateMin, 0);
+  const paceActualSum = pacePairs.reduce((sum, s) => sum + num(s.actualMin), 0);
+  let paceFactor = 1;
+  if (pacePairs.length) {
+    const PACE_SHRINK_MIN = 3;
+    paceFactor = round2(clamp((paceActualSum + PACE_SHRINK_MIN) / (paceEstSum + PACE_SHRINK_MIN), 0.5, 2.5));
+  }
 
   let remainingMin = 0;
   let remainingLowMin = 0;
@@ -748,11 +761,11 @@ export function aggregateStepEstimates(steps, opts = {}) {
   if (unfinished.length) {
     const wallRem = Math.max(...[...remGroups.values()].map((g) => g.est));
     const overheadRem = overheadFor(wallRem, remGroups.size, unfinished.length);
-    remainingMin = Math.max(1, Math.round(wallRem + overheadRem));
+    remainingMin = Math.max(1, Math.round(wallRem * paceFactor + overheadRem));
     const remLow = Math.max(...unfinished.map((s) => s.lowMin));
     const remHigh = Math.max(...unfinished.map((s) => s.highMin));
-    remainingLowMin = Math.floor(remLow);
-    remainingHighMin = Math.ceil(remHigh);
+    remainingLowMin = Math.max(1, Math.floor(remLow * paceFactor));
+    remainingHighMin = Math.max(remainingMin, Math.ceil(remHigh * paceFactor));
   }
 
   // 聚合 basis：全 formula / 全 backfill / 全 manual / 混合。
@@ -780,6 +793,32 @@ export function aggregateStepEstimates(steps, opts = {}) {
     // 已完成/无未完成叶子，但整个估时来自补估（旧任务未记录 tags/规模）→ 仍标低置信，页面显示“补估 · 低置信”。
     confidence = 'low';
     confidenceNote = '历史任务未记录标签/估时，按标题关键词/通用默认补估：低置信，仅供参考。';
+  }
+
+  // AI 轻量预估（可选 --guess）：只作为一个任务级先验与历史公式结果融合，不替代步骤/历史模型。
+  // 公式结果低置信/补估时更信任 AI（60%），中等置信时只给 35% 权重；AI 值变化按相同比例同步校准剩余时间。
+  const aiRaw = num(opts.aiEstimateMin);
+  const aiEstimateInput = aiRaw > 0 ? clamp(aiRaw, 1, 600) : null;
+  const formulaEstimateMin = estimateMin;
+  let aiWeight = 0;
+  if (aiEstimateInput != null) {
+    aiWeight = confidence === 'medium' ? 0.35 : (confidence === 'low' ? 0.6 : 0.4);
+    const blended = round1(formulaEstimateMin * (1 - aiWeight) + aiEstimateInput * aiWeight);
+    estimateMin = Math.max(1, Math.round(blended));
+    const scaleRatio = formulaEstimateMin > 0 ? estimateMin / formulaEstimateMin : 1;
+    lowMin = Math.max(1, Math.round(lowMin * scaleRatio));
+    highMin = Math.max(estimateMin, Math.round(highMin * scaleRatio));
+    if (remainingMin > 0) {
+      remainingMin = Math.max(1, Math.round(remainingMin * scaleRatio));
+      remainingLowMin = Math.max(1, Math.floor(remainingLowMin * scaleRatio));
+      remainingHighMin = Math.max(remainingMin, Math.ceil(remainingHighMin * scaleRatio));
+    }
+  }
+  if (aiEstimateInput != null) {
+    confidenceNote = `${confidenceNote} 已融合 AI 预估 ${aiEstimateInput} 分（权重 ${Math.round(aiWeight * 100)}%）。`;
+  }
+  if (pacePairs.length && unfinished.length) {
+    confidenceNote = `${confidenceNote} 已按已完成步骤进度校准 ×${paceFactor}。`;
   }
 
   // 加权 base/basePrior 平均，作为兼容校准系数。
@@ -810,6 +849,13 @@ export function aggregateStepEstimates(steps, opts = {}) {
     remainingMin,
     remainingLowMin,
     remainingHighMin,
+    paceFactor,
+    paceSamples: pacePairs.length,
+    paceEstMin: round1(paceEstSum),
+    paceActualMin: round1(paceActualSum),
+    aiEstimateMin: aiEstimateInput,
+    aiWeight: aiEstimateInput != null ? aiWeight : 0,
+    formulaEstimateMin,
     confidence,
     confidenceNote,
     basis: aggregateBasis,

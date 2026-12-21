@@ -836,11 +836,14 @@ function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: 
 
   const baseAgents = Array.isArray(obj.agents) ? obj.agents.map((a, i) => normalizeAgent(a, i, refMs, id)) : [];
 
+  const aiEstimateMin = parseMinutes(obj.aiEstimateMin);
   const aggregate = aggregateStepEstimates(leafSteps, {
     historySteps,
     tags: taskTags,
+    taskTitle: rawTitle,
     excludeId: id,
     tasksDir: TASKS_DIR,
+    aiEstimateMin,
   });
 
   // 任务观察记录：firstSeenAt/initialEstimateMin 持久化到台账，重启不清零。
@@ -988,6 +991,11 @@ function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: 
   task.estimateCalibrationBy = aggregate ? aggregate.calibratedBy : null;
   task.estimateProfile = aggregate ? aggregate.profile : null;
   task.estimateOverheadMin = aggregate ? aggregate.overheadMin : null;
+  task.aiEstimateMin = aiEstimateMin != null && aiEstimateMin > 0 ? aiEstimateMin : null;
+  task.estimateAiWeight = aggregate && aggregate.aiEstimateMin != null ? aggregate.aiWeight : null;
+  task.estimateFormulaMin = aggregate ? (aggregate.formulaEstimateMin != null ? aggregate.formulaEstimateMin : null) : null;
+  task.estimatePaceFactor = aggregate ? (aggregate.paceFactor != null ? aggregate.paceFactor : null) : null;
+  task.estimatePaceSamples = aggregate ? (aggregate.paceSamples != null ? aggregate.paceSamples : 0) : 0;
   const noEstimate = !aggregate && explicit == null;
   task.estimateConfidence = aggregate
     ? (aggregate.confidence != null ? aggregate.confidence : 'medium')
