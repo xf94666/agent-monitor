@@ -155,7 +155,7 @@
   /* ---------- 应用页（08/09/10） ---------- */
   .app { padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 8px; }
   .content-grid { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-  .overview-col, .list-col { min-width: 0; }
+  .overview-col, .list-col, .side-col { min-width: 0; }
   .list-col { display: flex; flex-direction: column; gap: 8px; }
   .list-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 2px 2px 0; }
   .list-heading h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--title); }
@@ -658,13 +658,20 @@
     .header-refresh { position: static; grid-column: 3; grid-row: 1 / 3; align-self: center; min-height: 44px; }
     .content-grid {
       flex: 1; min-height: 0; display: grid;
-      grid-template-columns: 300px minmax(0, 1fr); gap: 12px 16px; align-items: stretch;
-      grid-template-rows: minmax(0, 1fr) auto;
-      grid-template-areas: "rail detail" "completed detail";
+      grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: stretch;
+      grid-template-areas: "side detail";
     }
     .overview-col { display: none; }
-    .rail-col { grid-area: rail; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-    .completed-col { grid-area: completed; align-self: end; min-width: 0; }
+    .side-col {
+      grid-area: side; min-width: 0; min-height: 0;
+      display: flex; flex-direction: column; gap: 12px;
+      overflow-y: auto; overscroll-behavior: contain; padding-right: 4px;
+      scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+    }
+    .side-col::-webkit-scrollbar { width: 6px; }
+    .side-col::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+    .rail-col { display: flex; flex: none; flex-direction: column; min-height: 0; overflow: visible; }
+    .completed-col { flex: none; min-width: 0; }
     .completed-col .completed-items {
       max-height: 230px; overflow-y: auto; overscroll-behavior: contain;
       padding-right: 2px; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
@@ -672,9 +679,7 @@
     .completed-col .completed-items::-webkit-scrollbar { width: 6px; }
     .completed-col .completed-items::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
     .rail-head { flex: none; }
-    #taskRail { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 4px 4px 2px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-    #taskRail::-webkit-scrollbar { width: 6px; }
-    #taskRail::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+    #taskRail { flex: none; overflow: visible; padding: 2px 2px 4px 2px; }
     .detail-col { grid-area: detail; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
     #list { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 4px 16px 2px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
     #list::-webkit-scrollbar { width: 6px; }
@@ -764,15 +769,17 @@
       </header>
       <div id="netBanner" class="banner" hidden>网络断开，正在自动重连…</div>
       <div class="content-grid">
-        <aside class="rail-col" aria-label="进行中任务">
-          <div class="rail-head"><h2>进行中任务</h2><span id="railSummary"></span></div>
-          <div id="taskRail" data-role="task-rail"></div>
-        </aside>
         <div class="overview-col">
           <section id="overview" data-role="overview-card" aria-label="当前任务概览"></section>
           <div id="pager" class="pager" data-role="pager" aria-label="任务分页"></div>
         </div>
-        <section class="completed-col" id="completedList" data-role="completed-list" hidden></section>
+        <div class="side-col">
+          <aside class="rail-col" aria-label="进行中任务">
+            <div class="rail-head"><h2>进行中任务</h2><span id="railSummary"></span></div>
+            <div id="taskRail" data-role="task-rail"></div>
+          </aside>
+          <section class="completed-col" id="completedList" data-role="completed-list" hidden></section>
+        </div>
         <div class="list-col detail-col" id="detailCol">
           <main id="list"><div id="detail" data-role="task-detail"></div></main>
         </div>
@@ -2098,10 +2105,9 @@
     var prevTop = rail.scrollTop || 0;
     var list = tasks || [];
     var activeCount = list.filter(function (t) { return ACTIVE[t.status]; }).length;
-    var allDone = list.length > 0 && activeCount === 0 && list.every(function (t) { return t.status === 'completed'; });
     var attentionCount = list.length - activeCount;
     var summary = $('railSummary');
-    if (summary) summary.textContent = !list.length ? '' : allDone ? ('最近完成 ' + list.length + ' 个') : (activeCount + ' 个进行中' + (attentionCount ? ' · ' + attentionCount + ' 个待处理' : ''));
+    if (summary) summary.textContent = !list.length ? '0 个进行中' : (activeCount + ' 个进行中' + (attentionCount ? ' · ' + attentionCount + ' 个待处理' : ''));
     if (!list.length) {
       rail.innerHTML = '<div class="rail-empty">暂无进行中任务</div>';
       return;
@@ -2198,9 +2204,8 @@
     var raw = data && data.state && Array.isArray(data.state.tasks) ? data.state.tasks : [];
     var tasks = sortTaskList(visibleTasks(raw).slice());
     var primary = pickPrimaryTask(tasks, now);
-    // 平板左列只列“目前所有进行中（未结束）任务”；若全部已完成，则回退展示最近完成的任务，避免空白。
+    // 平板左列只列“目前所有进行中（未结束）任务”；已完成任务统一在下方可折叠面板展示，避免重复。
     var railTasks = tasks.filter(function (t) { return t.status !== 'completed'; });
-    if (!railTasks.length) railTasks = tasks;
     // 最近已完成任务：按最后活动/更新时间倒序，最多展示 10 个；total 为全部已完成数量。
     var completed = tasks.filter(function (t) { return t.status === 'completed'; });
     completed.sort(function (a, b) {
