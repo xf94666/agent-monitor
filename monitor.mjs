@@ -12,6 +12,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { estimateTask, aggregateStepEstimates, readHistory } from './estimate.mjs';
+import { getHookSource, resolveHookEvent, describeHookEvent } from './hooks/sources.mjs';
 
 // v3 估时函数：estimate.mjs 升级后由动态命名空间补齐；未就绪时按字段形状占位，不影响服务启动。
 let estimateStepLeaf = null;
@@ -1424,51 +1425,11 @@ function buildReminders() {
   return { ok: true, serverTime: Date.now(), currentTaskId: currentTaskId || null, count: reminders.length, reminders };
 }
 
-// ── Hooks 活动上报（豆包工作 / Trae） ────────────────────────────
+// ── Hooks 活动上报（注册表驱动：源差异集中在 hooks/sources.mjs） ────────────
 // 只把活动写入现有 runs/<taskId>/<runId>.json 心跳，复用“台账 mtime + runs 心跳”综合检测；
 // 不新建/修改 tasks/*.json，不读取或回显 prompt / tool_input / tool_response / last_assistant_message。
-const HOOK_EVENTS = new Set(['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop']);
+// 新增软件只需在 hooks/sources.mjs 追加一条源配置，本文件的端点/校验/落盘流程不变。
 const HOOK_MAX_BODY = 32768;
-const HOOK_STRING_LIMITS = {
-  turn_id: 100, agent_id: 100, agent_type: 64, cwd: 512,
-  tool_name: 120, model: 64, permission_mode: 32, runtime_type: 16,
-};
-const HOOK_EVENT_MAP = {
-  UserPromptSubmit: { phase: '豆包工作 · 接收任务', progress: '收到新输入', status: 'running' },
-  PreToolUse: { phase: '豆包工作 · 调用工具', progress: '调用工具', toolProgress: '调用 {tool}', status: 'running' },
-  PostToolUse: { phase: '豆包工作 · 工具完成', progress: '工具已完成', toolProgress: '{tool} 已完成', status: 'running' },
-  Stop: { phase: '豆包工作 · 本轮结束', progress: '本轮结束', status: 'done' },
-};
-// Trae CN 原生 Hooks：只认任务/会话/工作目录/工具名，其余字段（prompt、tool_input 等）不读取。
-const TRAE_HOOK_STRING_LIMITS = { cwd: 512, tool_name: 120 };
-const TRAE_HOOK_EVENT_MAP = {
-  UserPromptSubmit: { phase: 'Trae · 接收任务', progress: '收到新输入', status: 'running' },
-  PreToolUse: { phase: 'Trae · 调用工具', progress: '调用工具', toolProgress: '调用 {tool}', status: 'running' },
-  PostToolUse: { phase: 'Trae · 工具完成', progress: '工具已完成', toolProgress: '{tool} 已完成', status: 'running' },
-  Stop: { phase: 'Trae · 本轮结束', progress: '本轮结束', status: 'done' },
-};
-const HOOK_SOURCES = {
-  'doubao-work': {
-    source: 'doubao-work',
-    agent: '豆包工作',
-    role: 'doubao-work',
-    runPrefix: 'doubao-work-',
-    switchPhase: '豆包工作 · 会话已切换',
-    eventMap: HOOK_EVENT_MAP,
-    stringLimits: HOOK_STRING_LIMITS,
-    workspaceRootsFallback: false,
-  },
-  trae: {
-    source: 'trae',
-    agent: 'Trae',
-    role: 'trae',
-    runPrefix: 'trae-',
-    switchPhase: 'Trae · 会话已切换',
-    eventMap: TRAE_HOOK_EVENT_MAP,
-    stringLimits: TRAE_HOOK_STRING_LIMITS,
-    workspaceRootsFallback: true,
-  },
-};
 
 function readHookPointer() {
   try {
@@ -1556,7 +1517,7 @@ function doingStepId(task) {
   return doing ? doing.id : '';
 }
 
-function writeHookRunRecord(task, runId, { agent, role, phase, progress, status, stepId }) {
+function writeHookRunRecord(task, runId, { agent, role, source, event, phase, progress, status, stepId }) {
   const dir = path.join(DATA_DIR, 'runs', task.id);
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${runId}.json`);
@@ -1566,6 +1527,8 @@ function writeHookRunRecord(task, runId, { agent, role, phase, progress, status,
     stepId: stepId || '',
     agent,
     role,
+    source,
+    event,
     phase,
     progress,
     status,
@@ -1605,8 +1568,9 @@ function closeStaleHookRuns(runId, keepTaskId, stopAll, { runPrefix, closePhase 
   }
 }
 
-// Hooks 端点主体：豆包工作与 Trae 共用，差异全部通过 cfg（HOOK_SOURCES 常量）传入。
-function handleHookRequest(req, res, cfg) {
+// Hooks 端点主体：所有软件共用，差异全部由 hooks/sources.mjs 的源配置决定。
+// sourceId 为 URL 里的源标识（同时作为响应与 run 记录的 source 字段）。
+function handleHookRequest(req, res, source, sourceId) {
   if (req.method !== 'POST') {
     res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({ ok: false, error: 'method not allowed' }));
@@ -1631,17 +1595,19 @@ function handleHookRequest(req, res, cfg) {
       try { body = JSON.parse(raw || '{}'); } catch (e) { return sendJson(400, { ok: false, error: 'bad json' }); }
       if (!body || typeof body !== 'object' || Array.isArray(body)) return sendJson(400, { ok: false, error: 'bad json' });
 
+      // 事件：既支持软件原始事件名（经 aliases 映射），也支持标准事件名（prompt/tool_start/...）。
       const event = String(body.event || body.hook_event_name || '').trim();
-      if (!HOOK_EVENTS.has(event)) return sendJson(400, { ok: false, error: 'invalid event' });
+      const canonical = resolveHookEvent(source, event);
+      if (!canonical || !source.events || !source.events[canonical]) return sendJson(400, { ok: false, error: 'invalid event' });
       const sessionId = String(body.session_id == null ? '' : body.session_id).trim();
       if (!sessionId || sessionId.length > 200) return sendJson(400, { ok: false, error: 'invalid session_id' });
 
       // 仅提取白名单字符串字段；prompt / tool_input / tool_response / last_assistant_message 等敏感字段一律不读取。
       const fields = {};
-      for (const [key, limit] of Object.entries(cfg.stringLimits)) {
+      for (const [key, limit] of Object.entries(source.fields || {})) {
         fields[key] = hookCleanStr(body[key], limit);
       }
-      if (!fields.cwd && cfg.workspaceRootsFallback) {
+      if (!fields.cwd && source.workspaceRootsFallback) {
         const roots = Array.isArray(body.workspace_roots) ? body.workspace_roots : [];
         if (typeof roots[0] === 'string') fields.cwd = hookCleanStr(roots[0], 512);
       }
@@ -1651,17 +1617,17 @@ function handleHookRequest(req, res, cfg) {
       const pointer = readHookPointer();
       const matched = matchHookTask(data.tasks, pointer, { taskIdArg, sessionId, cwd: fields.cwd });
       if (!matched) {
-        return sendJson(200, { ok: true, source: cfg.source, event, matched: false });
+        return sendJson(200, { ok: true, source: sourceId, event, canonical, matched: false });
       }
-      const runId = hookRunId(sessionId, cfg.runPrefix);
-      const isStop = event === 'Stop';
-      closeStaleHookRuns(runId, matched.id, isStop, { runPrefix: cfg.runPrefix, closePhase: cfg.switchPhase });
-      const map = cfg.eventMap[event];
-      const progress = fields.tool_name && map.toolProgress ? map.toolProgress.replace('{tool}', fields.tool_name) : map.progress;
+      const runId = hookRunId(sessionId, source.runPrefix);
+      const isStop = canonical === 'turn_end';
+      closeStaleHookRuns(runId, matched.id, isStop, { runPrefix: source.runPrefix, closePhase: source.switchPhase });
+      const map = describeHookEvent(source, canonical, fields.tool_name);
       writeHookRunRecord(matched, runId, {
-        agent: cfg.agent, role: cfg.role, phase: map.phase, progress, status: map.status, stepId: doingStepId(matched),
+        agent: source.agent, role: source.role, source: sourceId, event: canonical,
+        phase: map.phase, progress: map.progress, status: map.status, stepId: doingStepId(matched),
       });
-      return sendJson(200, { ok: true, source: cfg.source, event, matched: true, taskId: matched.id, runId, status: map.status });
+      return sendJson(200, { ok: true, source: sourceId, event, canonical, matched: true, taskId: matched.id, runId, status: map.status });
     } catch (e) {
       return sendJson(500, { ok: false, error: 'internal error' });
     }
@@ -1741,9 +1707,17 @@ function startServer(port) {
       });
       return;
     }
-    // Hooks 活动上报（豆包工作 / Trae）：只写 runs 心跳，不改动任务台账。
-    if (url.pathname === '/api/hooks/doubao-work' || url.pathname === '/api/hooks/trae') {
-      handleHookRequest(req, res, url.pathname === '/api/hooks/trae' ? HOOK_SOURCES.trae : HOOK_SOURCES['doubao-work']);
+    // Hooks 活动上报：通用路由 /api/hooks/<source>，source 由 hooks/sources.mjs 注册表解析；
+    // /api/hooks/doubao-work、/api/hooks/trae 即该路由的两个内置特例。只写 runs 心跳，不改动任务台账。
+    if (url.pathname.startsWith('/api/hooks/')) {
+      const sourceId = url.pathname.slice('/api/hooks/'.length).replace(/\/+$/, '');
+      const source = getHookSource(sourceId);
+      if (!source) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: false, error: 'unknown source' }));
+        return;
+      }
+      handleHookRequest(req, res, source, sourceId);
       return;
     }
     if (url.pathname === '/api/reminders') {
