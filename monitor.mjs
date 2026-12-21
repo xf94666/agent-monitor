@@ -475,7 +475,7 @@ function normalizeStep(raw, index, refMs, createdAtMs, taskId, ctx) {
   // 估时：优先 estimateStepLeaf；未就绪时按字段形状占位。
   let est;
   if (estimateStepLeaf) {
-    est = estimateStepLeaf(base, { taskTags, historySteps, excludeTaskId: taskId, taskTitle: String(obj.title || '') }) || {};
+    est = estimateStepLeaf(base, { taskTags, historySteps, excludeTaskId: taskId, taskTitle: String((ctx && ctx.taskTitle) || '') }) || {};
   } else {
     const manual = parseMinutes(obj.estimateMin);
     est = {
@@ -801,7 +801,7 @@ function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: 
   if (!Number.isFinite(legalCreated) || legalCreated <= 0 || legalCreated > now + 5000 || legalCreated > refMs) legalCreated = refMs;
 
   const steps = Array.isArray(obj.steps)
-    ? obj.steps.map((s, i) => normalizeStep(s, i, refMs, legalCreated, id, { taskTags, historySteps })).filter(Boolean)
+    ? obj.steps.map((s, i) => normalizeStep(s, i, refMs, legalCreated, id, { taskTags, historySteps, taskTitle: String(obj.title || '') })).filter(Boolean)
     : [];
 
   // 父子步骤标记：存在子步骤的为父步骤（hasChildren=true），不参与叶子估时/剩余统计。
