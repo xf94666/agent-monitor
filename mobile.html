@@ -294,7 +294,7 @@
   }
   .completed-item.active { border-color: var(--accent); background: var(--accent-soft); }
   .completed-item-title { font-size: 14px; font-weight: 600; color: var(--title); overflow-wrap: anywhere; }
-  .completed-item-sub { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+  .completed-item-sub { font-size: 12px; color: var(--text-2); white-space: normal; line-height: 1.45; overflow-wrap: anywhere; }
 
   /* ---------- 任务卡 ---------- */
   .card { background: var(--card); border-radius: 18px; padding: 12px 14px; box-shadow: var(--shadow); }
@@ -936,6 +936,19 @@
   function taskTitleHtml(t) {
     var d = taskDisplayInfo(t);
     return esc(d.title) + fastBadgeHtml(d.fast);
+  }
+  function taskHistoryTiming(t) {
+    if (!t) return '';
+    var pick = function (v) { var n = Number(v); return isNum(v) && n > 0 ? n : null; };
+    var est = pick(t.initialEstimateMin);
+    if (est == null) est = pick(t.currentEstimateMin);
+    if (est == null) est = pick(t.estimateMin);
+    var estTxt = est != null
+      ? ((t.estimateBackfill === true || t.estimateBasis === 'backfill' ? '补估 ' : '预估 ') + Math.round(est) + ' 分')
+      : '暂无预估';
+    var actual = pick(t.actualMin);
+    var actTxt = actual != null ? '实际 ' + Math.round(actual) + ' 分' : '实际未知';
+    return estTxt + ' · ' + actTxt;
   }
   function rel(ms, now) {
     if (!ms) return '';
@@ -2150,9 +2163,13 @@
       var active = String(t.id) === String(selectedId);
       var actMs = t.lastActivityAt || t.updatedAt;
       var tdInfo = taskDisplayInfo(t);
+      var timing = taskHistoryTiming(t);
+      var subParts = [];
+      if (actMs) subParts.push(rel(actMs, now));
+      subParts.push(timing);
       return '<button type="button" class="completed-item' + (active ? ' active' : '') + '" data-completed-task="' + esc(t.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(tdInfo.title) + '">'
         + '<span class="completed-item-title">' + taskTitleHtml(t) + '</span>'
-        + '<span class="completed-item-sub">' + (actMs ? rel(actMs, now) : '') + '</span></button>';
+        + '<span class="completed-item-sub">' + esc(subParts.join(' · ')) + '</span></button>';
     }).join('');
     box.innerHTML = head + '<div class="completed-items">' + items + '</div>';
   }
@@ -2939,6 +2956,7 @@
     syncText: syncText,
     taskDisplayInfo: taskDisplayInfo,
     taskTitleHtml: taskTitleHtml,
+    taskHistoryTiming: taskHistoryTiming,
     taskAgents: taskAgents,
     agentStatusLabel: agentStatusLabel,
     renderCard: renderCard,
