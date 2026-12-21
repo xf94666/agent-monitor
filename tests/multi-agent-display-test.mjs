@@ -8,7 +8,7 @@
 //     已完成任务 doneRowHtml 含代理名。
 //  3. 手机 mobile.html（VM 渲染，参考 mobile-clock-test.mjs，DOM stub 支撑 renderCard/
 //     renderOverview/renderTaskDetail）：折叠卡/概览/详情多代理、最后活动/台账更新；
-//     syncText 旧 syncedAt + 新 lastSeenAt 显示“已连接 · 最近在线”与“数据最后变化于”，不含“数据同步于”。
+//     syncText 旧 syncedAt + 新 lastSeenAt 显示“电脑端在线 · 最近在线”与“数据最后变化于”，不含“数据同步于”。
 //  4. 真实 monitor → 真实 cloud.mjs（假 auth-center 校验）：心跳使 lastSeenAt>syncedAt 且
 //     syncedAt 保持旧值，再喂给 syncText 验证。
 // 运行：node tests/multi-agent-display-test.mjs
@@ -389,7 +389,7 @@ function mobileChecks() {
   check('__amMobile 导出 syncText', typeof M.syncText === 'function');
   if (typeof M.syncText === 'function') {
     const res = M.syncText({ syncedAt: oldMs, lastSeenAt: now, user: { name: 'u' } }, now);
-    check('sync 文案含“已连接 · 最近在线”', String(res.sync || '').includes('已连接 · 最近在线'), JSON.stringify(res));
+    check('sync 文案含“电脑端在线 · 最近在线”', String(res.sync || '').includes('电脑端在线 · 最近在线'), JSON.stringify(res));
     check('who 文案含“数据最后变化于”', String(res.who || '').includes('数据最后变化于'), JSON.stringify(res));
     check('sync/who 不含“数据同步于”', !String(res.sync || '').includes('数据同步于') && !String(res.who || '').includes('数据同步于'), JSON.stringify(res));
   }
@@ -476,7 +476,7 @@ async function runCloudScenario(mobile) {
     const { M } = mobile;
     if (M && typeof M.syncText === 'function') {
       const res = M.syncText(state1, Date.now());
-      check('云端心跳场景 sync 含“已连接 · 最近在线 刚刚”', String(res.sync || '').includes('已连接 · 最近在线 刚刚'), JSON.stringify(res));
+      check('云端心跳场景 sync 含“电脑端在线 · 最近在线 刚刚”', String(res.sync || '').includes('电脑端在线 · 最近在线 刚刚'), JSON.stringify(res));
       check('云端心跳场景 who 含“数据最后变化于”', String(res.who || '').includes('数据最后变化于'), JSON.stringify(res));
       check('云端心跳场景不含“数据同步于”', !String(res.sync || '').includes('数据同步于') && !String(res.who || '').includes('数据同步于'), JSON.stringify(res));
     }

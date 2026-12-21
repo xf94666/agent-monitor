@@ -84,6 +84,11 @@ const server = http.createServer((req, res) => {
     res.end(obj == null ? '' : JSON.stringify(obj));
   };
 
+  if (mode === 'server-down') {
+    res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok: false, error: 'service unavailable' }));
+    return;
+  }
   if (mode === 'online') {
     send(200, baseBody(), '"etag-online"');
     return;
@@ -157,13 +162,16 @@ async function readStatus(cdp) {
     const txt = document.getElementById('syncText');
     const cs = txt ? getComputedStyle(txt) : null;
     const h1 = document.querySelector('.header h1');
+    const banner = document.getElementById('netBanner');
     return {
       text: txt ? txt.textContent : '',
       dotClass: dot ? dot.className : '',
       lineClass: line ? line.className : '',
       color: cs ? cs.color : '',
       weight: cs ? cs.fontWeight : '',
-      h1: h1 ? h1.textContent : ''
+      h1: h1 ? h1.textContent : '',
+      bannerHidden: banner ? banner.hidden : true,
+      bannerText: banner ? banner.textContent : ''
     };
   })())`));
 }
@@ -175,7 +183,7 @@ async function shoot(cdp, name) {
 }
 
 function assertOnline(label, s) {
-  check(`${label} 文案为「已连接 · 最近在线 …」`, s.text.includes('已连接') && s.text.includes('最近在线'), JSON.stringify(s));
+  check(`${label} 文案为「电脑端在线 · 最近在线 …」`, s.text.includes('电脑端在线') && s.text.includes('最近在线'), JSON.stringify(s));
   check(`${label} 状态点为在线绿色`, s.dotClass.includes('ok') && !s.dotClass.includes('offline'), JSON.stringify(s));
   check(`${label} 顶栏未加离线醒目样式`, !s.lineClass.includes('offline'), JSON.stringify(s));
   check(`${label} 文字非红色`, s.color !== RED, JSON.stringify(s));
@@ -265,6 +273,15 @@ async function main() {
     await wait(2400); // 第二次请求：unchanged 离线，顶栏应立即切换
     s = await readStatus(cdp);
     assertOffline('05 unchanged 后切换为离线', s, false);
+
+    // ---- 6. 本机到服务器不可达：文案必须明确是服务器连接失败，不冒充电脑端离线 ----
+    await fetch(`${base}__scenario/server-down`);
+    await wait(2400);
+    s = await readStatus(cdp);
+    check('06 服务器不可达时顶栏为「无法连接服务器，正在重连…」', s.text === '无法连接服务器，正在重连…', JSON.stringify(s));
+    check('06 服务器不可达时不使用含糊的「连接断开」或「电脑端」文案', !/连接断开|电脑端/.test(s.text), JSON.stringify(s));
+    check('06 顶部提示条同步说明无法连接服务器', s.bannerHidden === false && s.bannerText === '无法连接服务器，正在自动重连…', JSON.stringify(s));
+    await shoot(cdp, 'mobile-server-unreachable-390x844.png');
   } finally {
     if (cdp) { try { await cdp('Page.navigate', { url: 'about:blank' }); } catch (e) {} }
     try { chrome.kill(); } catch (e) {}
