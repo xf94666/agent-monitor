@@ -83,7 +83,7 @@ function parseArgs(argv) {
       else val = true;
     }
     if (key === 'step') out.step.push(String(val));
-    else if (['replace', 'help', 'json', 'soft', 'quiet-ok', 'hook'].includes(key)) out.flags[key] = val !== 'false';
+    else if (['replace', 'help', 'json', 'soft', 'quiet-ok', 'hook', 'fast', 'fast-parallel'].includes(key)) out.flags[key] = val !== 'false';
     else out[key] = val;
   }
   return out;
@@ -160,7 +160,8 @@ function writeRunRecord(id, runId, fields) {
 
 function cmdStart(args) {
   const title = String(args._[1] || '').trim();
-  if (!title) return fail('用法：progress start "任务标题" --step "步骤1" [--step "步骤2" ...]');
+  if (!title) return fail('用法：progress start "任务标题" --step "步骤1" [--step "步骤2" ...] [--fast]');
+  const fastParallel = !!(args.flags.fast || args.flags['fast-parallel']);
   const taskId = args.id ? safeName(String(args.id), 'taskId') : makeTaskId(title);
   const file = taskFileOf(taskId);
   if (fs.existsSync(file)) return fail(`任务已存在：${taskId}`);
@@ -182,6 +183,7 @@ function cmdStart(args) {
   ).trim().slice(0, 40);
   const task = {
     title,
+    ...(fastParallel ? { fastParallel: true } : {}),
     ...(sourceApp ? { sourceApp } : {}),
     project: String(args.project || ''),
     conversation: String(args.conversation || ''),
@@ -548,7 +550,7 @@ function cmdGuard(args) {
 
 function usage() {
   console.log(`用法（在 agent-monitor 仓库；其他目录用完整路径）：
-  node scripts/progress.mjs start "任务标题" --step "步骤1" [--step "步骤2" ...] [--agent <默认代理>] [--app <来源应用>] [--project <项目>] [--conversation <会话>] [--replace] [--id <taskId>]
+  node scripts/progress.mjs start "任务标题" --step "步骤1" [--step "步骤2" ...] [--agent <默认代理>] [--app <来源应用>] [--project <项目>] [--conversation <会话>] [--fast] [--replace] [--id <taskId>]
   node scripts/progress.mjs step <步骤id> doing|done|blocked|pending [--note "说明"] [--result "结果"] [--agent <代理名>] [--app <来源应用>] [--task <taskId>]
   node scripts/progress.mjs add-step <步骤id> "<标题>" [--parent <父步骤id>] [--agent <代理名>] [--status pending|doing|blocked] [--note <说明>] [--task <taskId>]
   node scripts/progress.mjs heartbeat --run <runId> [--step <stepId>] [--agent <代理名>] [--phase <阶段>] [--progress <说明>] [--status running|done|blocked] [--role <role>] [--error <文本>] [--error-count <n>] [--task <taskId>]

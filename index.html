@@ -43,6 +43,8 @@
   body[data-theme="light"] .card { background: var(--panel); box-shadow: 0 12px 30px rgba(22,50,80,.08); }
   .task-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .task-title { font-size: 19px; font-weight: 750; margin: 0 0 4px; line-height: 1.35; }
+  .fast-badge { display: inline-flex; align-items: center; vertical-align: 2px; margin-left: 7px; padding: 1px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; line-height: 1.55; letter-spacing: .5px; white-space: nowrap; color: #ffd08a; background: #3a2a12; border: 1px solid #7a5a24; }
+  body[data-theme="light"] .fast-badge { color: #a45e00; background: #fff0d6; border-color: #efcf94; }
   .meta { color: var(--muted); font-size: 12px; }
   .badge { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: #122231; color: #9fb8cc; white-space: nowrap; }
   body[data-theme="light"] .badge { background: #eef4fa; color: #4b6175; }
@@ -192,7 +194,9 @@
   .warn-line { margin-top: 9px; }
   .done-rows { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
   .done-row { display: flex; align-items: baseline; gap: 4px 14px; flex-wrap: wrap; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); font-size: 12.5px; }
-  .done-row-title { flex: 1 1 240px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; color: var(--text); }
+  .done-row-title { flex: 1 1 240px; min-width: 0; display: flex; align-items: center; gap: 6px; font-weight: 650; color: var(--text); }
+  .done-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .done-row-title .fast-badge { flex: none; margin-left: 0; vertical-align: 0; }
   .done-row-meta { flex: 0 0 auto; display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .done-row-meta .dr-actual { color: var(--text); font-weight: 600; }
   .done-row.over .dr-actual { color: var(--danger); }
@@ -867,7 +871,26 @@
   }
 
   // 已完成任务紧凑行：一任务一行，语义与已完成全卡一致（预估/补估/暂无预估 + 实际用时/未知 + 低置信 tag）。
+  function taskDisplayInfo(t) {
+    const rawTitle = String((t && t.title) || '未命名任务');
+    const tags = Array.isArray(t && t.tags) ? t.tags : [];
+    const tagFast = tags.some((x) => ['fast-parallel', 'fast_parallel', 'fast', '极速并行', '极速'].includes(String(x || '').trim().toLowerCase()));
+    const fast = !!(t && t.fastParallel === true) || tagFast || rawTitle.includes('极速并行');
+    const rawDisplay = (t && t.displayTitle) ? String(t.displayTitle) : rawTitle;
+    const stripped = rawTitle.replace(/\s*[（(]\s*极速并行\s*[）)]\s*$/, '').trim();
+    const title = stripped || rawDisplay || rawTitle;
+    return { title, fast };
+  }
+  function fastBadgeHtml(fast) {
+    return fast ? '<span class="fast-badge" data-role="fast-badge">极速</span>' : '';
+  }
+  function taskTitleHtml(t, extra = '') {
+    const d = taskDisplayInfo(t);
+    return `${escapeHtml(d.title)}${fastBadgeHtml(d.fast)}${extra}`;
+  }
+
   function doneRowHtml(t) {
+    const td = taskDisplayInfo(t);
     const currentRaw = t.currentEstimateMin != null ? t.currentEstimateMin : t.estimateMin;
     const hasCurrent = isNum(currentRaw);
     const currentEst = numMin(currentRaw);
@@ -901,7 +924,7 @@
       agentNames ? `<span class="dr-agents">${escapeHtml(agentNames)}</span>` : '',
     ].filter(Boolean).join('');
     return `<div class="done-row ${over ? 'over' : ''}" data-task-id="${escapeHtml(t.id)}" data-done-row="1">
-      <span class="done-row-title" title="${escapeHtml(t.title || '未命名任务')}">${escapeHtml(t.title || '未命名任务')}</span>
+      <span class="done-row-title" title="${escapeHtml(td.title)}"><span class="done-row-name">${escapeHtml(td.title)}</span>${fastBadgeHtml(td.fast)}</span>
       <span class="done-row-meta">${metaParts}</span>
     </div>`;
   }
@@ -1008,7 +1031,7 @@
     return `<article class="card task-card" data-task-id="${escapeHtml(t.id)}" data-card-key="${escapeHtml(t.id)}${opts.recent ? ':recent' : ''}" data-timing="${timingAttr}">
       <div class="task-top">
         <div>
-          <h2 class="task-title">${escapeHtml(t.title || '未命名任务')}${opts.recent ? '<span class="recent-tag">最近完成</span>' : ''}</h2>
+          <h2 class="task-title">${taskTitleHtml(t, opts.recent ? '<span class="recent-tag">最近完成</span>' : '')}</h2>
           <div class="meta">${meta || '未填写项目/对话'}</div>
           ${agentLineHtml(work.agents)}
         </div>

@@ -217,6 +217,8 @@
   .src-app { font-size: 10.5px; color: var(--faint); }
   .ov-header .pill { margin-left: auto; height: 22px; font-size: 12px; }
   .ov-title { margin: 2px 0 8px; font-size: 16.5px; line-height: 1.35; font-weight: 700; color: var(--title); overflow-wrap: anywhere; }
+  .fast-badge { display: inline-flex; align-items: center; justify-content: center; vertical-align: 2px; margin-left: 7px; padding: 1px 8px; border-radius: 6px; background: #fff0d6; border: 1px solid #efcf94; color: #a45e00; font-size: 11px; font-weight: 800; line-height: 1.45; white-space: nowrap; letter-spacing: .5px; }
+  .rail-title .fast-badge, .completed-item-title .fast-badge { vertical-align: 1px; margin-left: 5px; padding: 0 6px; font-size: 10.5px; }
   .overview-row1 { display: flex; align-items: center; gap: 10px; }
   .ov-kpis { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, .96fr) minmax(0, 1.18fr); gap: 6px 8px; }
   .metric-col { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -918,6 +920,22 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+  }
+  function taskDisplayInfo(t) {
+    var rawTitle = String((t && t.title) || '（无标题）');
+    var tags = t && Array.isArray(t.tags) ? t.tags : [];
+    var tagFast = tags.some(function (x) { return ['fast-parallel', 'fast_parallel', 'fast', '极速并行', '极速'].indexOf(String(x || '').trim().toLowerCase()) >= 0; });
+    var fast = !!(t && t.fastParallel === true) || tagFast || rawTitle.indexOf('极速并行') >= 0;
+    var stripped = rawTitle.replace(/\s*[（(]\s*极速并行\s*[）)]\s*$/, '').trim();
+    var title = stripped || (t && t.displayTitle ? String(t.displayTitle) : rawTitle);
+    return { title: title, fast: fast };
+  }
+  function fastBadgeHtml(fast) {
+    return fast ? '<span class="fast-badge" data-role="fast-badge">极速</span>' : '';
+  }
+  function taskTitleHtml(t) {
+    var d = taskDisplayInfo(t);
+    return esc(d.title) + fastBadgeHtml(d.fast);
   }
   function rel(ms, now) {
     if (!ms) return '';
@@ -1731,13 +1749,14 @@
     var remain = model.remainingMs == null ? '—' : '还剩 ' + fmtLeftMin(model.remainingMs);
     var total = model.totalMs == null ? '—' : '共 ' + fmtLeftMin(model.totalMs);
     var isDone = x.status === 'completed';
+    var tdInfo = taskDisplayInfo(x);
     var html = '';
-    html += '<article class="ov-slide overview-card' + (active ? ' is-active' : '') + '" data-role="task-card" data-id="' + esc(x.id) + '" data-ov-task="' + esc(x.id) + '" data-kind="overview-slide" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(x.title || '（无标题）') + '">';
+    html += '<article class="ov-slide overview-card' + (active ? ' is-active' : '') + '" data-role="task-card" data-id="' + esc(x.id) + '" data-ov-task="' + esc(x.id) + '" data-kind="overview-slide" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(tdInfo.title) + '">';
     html += '<div class="ov-header"><span class="ov-eyebrow">' + (active ? '当前任务' : '最近任务') + '</span>';
     var sw = sourceWorkspaceHtml(x);
     if (sw) html += '<span class="ov-workspace" data-role="ov-workspace">' + sw + '</span>';
     html += '<span class="pill ' + (stalled ? 'pill-stalled' : noProg ? 'pill-wait' : st[1]) + '" data-role="ov-status">' + esc(stalled ? '已中断' : noProg ? '长时间无进展' : st[0]) + '</span></div>';
-    html += '<h2 class="ov-title" data-role="ov-title">' + esc(x.title || '（无标题）') + '</h2>';
+    html += '<h2 class="ov-title" data-role="ov-title">' + taskTitleHtml(x) + '</h2>';
     html += '<div class="overview-row1"><div class="ov-kpis">';
     html += '<div class="metric-col" data-role="metric-used"><span class="metric-label">' + (isDone ? '用时' : '已用') + '</span><span class="metric-value" data-role="metric-used-value">' + valueHtml(used) + '</span></div>';
     html += '<div class="metric-col" data-role="metric-total"><span class="metric-label">' + (isDone ? '实际总用时' : '总用时') + (model.lowConf ? ' <span class="confidence" data-role="low-confidence">低置信</span>' : '') + '</span><span class="metric-value" data-role="metric-total-value">' + valueHtml(total) + '</span></div>';
@@ -1773,7 +1792,7 @@
     var html = '';
     for (var k = 0; k < list.length; k++) {
       var active = k === idx;
-      html += '<button type="button" class="pager-dot' + (active ? ' active' : '') + '" data-page-task="' + esc(list[k].id) + '" aria-label="切换到 ' + esc(list[k].title || '任务') + '" aria-pressed="' + (active ? 'true' : 'false') + '"></button>';
+      html += '<button type="button" class="pager-dot' + (active ? ' active' : '') + '" data-page-task="' + esc(list[k].id) + '" aria-label="切换到 ' + esc(taskDisplayInfo(list[k]).title || '任务') + '" aria-pressed="' + (active ? 'true' : 'false') + '"></button>';
     }
     html += '<span class="pager-text">' + (idx + 1) + ' / ' + list.length + '</span>';
     pager.innerHTML = html;
@@ -1836,7 +1855,7 @@
     if (actMs) updParts.push('最后活动 ' + rel(actMs, now));
     if (ledMs) updParts.push('台账更新 ' + rel(ledMs, now));
     html += '<span class="upd">' + esc(updParts.join(' · ')) + '</span></div>';
-    html += '<h3>' + esc(t.title || '（无标题）') + '</h3>';
+    html += '<h3>' + taskTitleHtml(t) + '</h3>';
     if (t.summary) html += '<p class="sum">' + esc(t.summary) + '</p>';
 
     var agents = taskAgents(t);
@@ -2093,9 +2112,10 @@
     var model = computeTimeModel(t, { leaves: leafSteps(t) }, now, serverTime);
     var pct = ringPctText(model);
     var remain = model.remainingMs == null ? '剩余 —' : '还剩 ' + fmtLeftMin(model.remainingMs);
-    return '<button type="button" class="rail-item' + (active ? ' active' : '') + '" data-role="rail-task" data-id="' + esc(t.id) + '" data-rail-task="' + esc(t.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(t.title || '（无标题）') + '">' +
+    var tdInfo = taskDisplayInfo(t);
+    return '<button type="button" class="rail-item' + (active ? ' active' : '') + '" data-role="rail-task" data-id="' + esc(t.id) + '" data-rail-task="' + esc(t.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(tdInfo.title) + '">' +
       '<span class="rail-ring" style="background:' + ringBgSegs(model.segs) + '"><i>' + esc(pct) + '</i></span>' +
-      '<span class="rail-main"><span class="rail-title">' + esc(t.title || '（无标题）') + '</span>' +
+      '<span class="rail-main"><span class="rail-title">' + taskTitleHtml(t) + '</span>' +
       '<span class="rail-sub"><span class="pill pill-mini ' + (stalled ? 'pill-stalled' : noProg ? 'pill-wait' : st[1]) + '">' + esc(stalled ? '已中断' : noProg ? '长时间无进展' : st[0]) + '</span><span class="rail-used">已用 ' + esc(fmtDuration(model.elapsedMs)) + '</span></span>' +
       '<span class="rail-remain">' + esc(remain) + '</span></span></button>';
   }
@@ -2129,8 +2149,9 @@
     var items = list.map(function (t) {
       var active = String(t.id) === String(selectedId);
       var actMs = t.lastActivityAt || t.updatedAt;
-      return '<button type="button" class="completed-item' + (active ? ' active' : '') + '" data-completed-task="' + esc(t.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(t.title || '（无标题）') + '">'
-        + '<span class="completed-item-title">' + esc(t.title || '（无标题）') + '</span>'
+      var tdInfo = taskDisplayInfo(t);
+      return '<button type="button" class="completed-item' + (active ? ' active' : '') + '" data-completed-task="' + esc(t.id) + '" aria-pressed="' + (active ? 'true' : 'false') + '" title="' + esc(tdInfo.title) + '">'
+        + '<span class="completed-item-title">' + taskTitleHtml(t) + '</span>'
         + '<span class="completed-item-sub">' + (actMs ? rel(actMs, now) : '') + '</span></button>';
     }).join('');
     box.innerHTML = head + '<div class="completed-items">' + items + '</div>';
@@ -2169,7 +2190,7 @@
     if (t.startedAt) timeline += '<li><time>' + esc(t.startedAt) + '</time><span>任务开始</span></li>';
     if (!timeline) timeline = '<li class="empty-li">暂无业务动态</li>';
     var html = '<article class="detail-card card" data-role="task-detail-card" data-id="' + esc(t.id) + '">';
-    html += '<div class="td-head"><div class="td-title-wrap"><h2 class="td-title" data-role="td-title">' + esc(t.title || '（无标题）') + '</h2>';
+    html += '<div class="td-head"><div class="td-title-wrap"><h2 class="td-title" data-role="td-title">' + taskTitleHtml(t) + '</h2>';
     html += '<div class="td-meta">' + (metaHtml || '未填写项目/对话') + '</div></div>';
     html += '<span class="pill ' + (stalled ? 'pill-stalled' : noProg ? 'pill-wait' : st[1]) + '" data-role="td-status">' + esc(stalled ? '已中断' : noProg ? '长时间无进展' : st[0]) + '</span></div>';
     html += '<div class="td-hero"><div class="td-kpis">';
@@ -2916,6 +2937,8 @@
     isTerminatedTask: isTerminatedTask,
     visibleTasks: visibleTasks,
     syncText: syncText,
+    taskDisplayInfo: taskDisplayInfo,
+    taskTitleHtml: taskTitleHtml,
     taskAgents: taskAgents,
     agentStatusLabel: agentStatusLabel,
     renderCard: renderCard,

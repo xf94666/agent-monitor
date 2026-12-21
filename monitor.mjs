@@ -397,6 +397,18 @@ function cleanTags(raw) {
   return [];
 }
 
+// 极速并行标记：显式 fastParallel / 极速标签，或标题含「极速并行」；展示标题去掉末尾「（极速并行）」后缀。
+function taskDisplayInfo(rawTitle, rawTags, rawFast) {
+  const title = String(rawTitle || '未命名任务');
+  const tags = cleanTags(rawTags).map((t) => t.toLowerCase());
+  const fastParallel = rawFast === true
+    || tags.some((t) => ['fast-parallel', 'fast_parallel', 'fast', '极速并行', '极速'].includes(t))
+    || title.includes('极速并行');
+  let displayTitle = title.replace(/\s*[（(]\s*极速并行\s*[）)]\s*$/, '').trim();
+  if (!displayTitle) displayTitle = title;
+  return { fastParallel, displayTitle };
+}
+
 function positiveNumber(v) {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
@@ -784,6 +796,8 @@ function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: 
 
   // 标签：原样清洗；顶层无标签时由 inferTaskTags 从步骤推断。
   const rawTags = cleanTags(obj.tags);
+  const rawTitle = String(obj.title || '未命名任务');
+  const displayInfo = taskDisplayInfo(rawTitle, rawTags, obj.fastParallel);
   let taskTags = inferTaskTags ? cleanTags(inferTaskTags(obj.steps, rawTags) || []) : [];
   if (rawTags.length) taskTags = rawTags.slice();
   const tagsInferred = rawTags.length === 0 && taskTags.length > 0;
@@ -851,7 +865,9 @@ function normalizeTask(raw, id, fileMtime, fileCreated, historyState = { tasks: 
 
   const task = {
     id,
-    title: String(obj.title || '未命名任务'),
+    title: rawTitle,
+    displayTitle: displayInfo.displayTitle,
+    fastParallel: displayInfo.fastParallel,
     sourceApp: String(obj.sourceApp || ''),
     project: String(obj.project || ''),
     conversation: String(obj.conversation || ''),
