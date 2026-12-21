@@ -1147,7 +1147,7 @@ public class MainActivity extends Activity {
         return UpdateLogic.compareVersions(a, b);
     }
 
-    /** 读取当前 App 版本名；PackageManager 异常或为空时回退 "0.0.5"。 */
+    /** 读取当前 App 版本名；PackageManager 异常或为空时回退 "0.0.6"。 */
     private String getCurrentVersionName() {
         try {
             PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
@@ -1158,7 +1158,7 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             // 回退默认版本号
         }
-        return "0.0.5";
+        return "0.0.6";
     }
 
     @Override

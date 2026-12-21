@@ -60,7 +60,7 @@ node cloud.mjs              # 本机试跑云端中转（需配 MONITOR_SYNC_KEY
 
 ## Android 套壳
 
-当前版本：`0.0.5`（versionCode `5`），版本号与包名未变；应用显示名改为「任务进度监控程序」，图标更换为蓝青色进度环 + 勾选图形（由 `android/make-icon.ps1` 生成 5 个密度 mipmap）。新增三端增量同步与统一进度 CLI、分级中断判定、桌面端与手机端手动终止，并补齐响应式布局与回归测试。
+当前版本：`0.0.6`（versionCode `6`），包名仍为 `com.agentmonitor.app`；应用显示名为「任务进度监控程序」，图标为蓝青色进度环 + 勾选图形（由 `android/make-icon.ps1` 生成 5 个密度 mipmap）。本版包含三端增量同步与统一进度 CLI、分级中断判定、桌面端与手机端手动终止、响应式布局与回归测试，以及平板进行中/已完成任务分区堆叠与可收起列表。
 
 ```powershell
 $env:JAVA_HOME='<jdk>'; $env:ANDROID_HOME='<android-sdk>'
