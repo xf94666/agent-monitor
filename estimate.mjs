@@ -318,13 +318,13 @@ function countAgents(raw) {
 
 // 客观标题关键词 → 规范标签（大小写/中英文不敏感）；命中多个时由 classifyTags 按类顺序取主类。
 const KEYWORD_RULES = [
-  { tags: ['frontend'], words: ['前端', '页面', '界面', '样式', '组件'] },
+  { tags: ['frontend'], words: ['前端', '页面', '界面', '样式', '组件', '重绘', 'svg', '实现', '开发', '修改', '修复', '重构', '编码', '代码', '按钮', '图标', 'webview', '深链', '数据库', '建表'] },
   { tags: ['backend'], words: ['后端', '接口', 'api', '服务'] },
-  { tags: ['test'], words: ['测试', '验证', '验收', 'check', 'verify', 'test'] },
-  { tags: ['browser'], words: ['浏览器', 'chrome'] },
-  { tags: ['docs'], words: ['文档', '说明', '总结', '报告'] },
-  { tags: ['ops'], words: ['部署', '重启', '删除', 'git', 'release', 'deploy', 'ssh'] },
-  { tags: ['investigate'], words: ['排查', '分析', '检查', '调查', '诊断', '清理', 'cleanup'] },
+  { tags: ['test'], words: ['测试', '验证', '验收', 'check', 'verify', 'test', '校验', '自查', '回归', '复验', '实测'] },
+  { tags: ['browser'], words: ['浏览器', 'chrome', '截图'] },
+  { tags: ['docs'], words: ['文档', '说明', '总结', '报告', '方案', '文稿', '稿', '论文', '附录', '图表', '课程设计', '大作业', '排版', '汇总', '整理', '编写', '解释', '建议', '简报', '设计', '示意图'] },
+  { tags: ['ops'], words: ['部署', '重启', '删除', 'git', 'release', 'deploy', 'ssh', '提交', '推送', '构建', '启动', '配置', '迁移', '导出', '安装', '合并', '打包', '发布'] },
+  { tags: ['investigate'], words: ['排查', '分析', '检查', '调查', '诊断', '清理', 'cleanup', '核查', '巡检', '查证', '查明', '定位', '探测', '盘点', '调研', '核对', '查询', '复核', '复盘', '梳理'] },
   { tags: ['device'], words: ['设备', '平板', 'adb'] },
 ];
 export function inferTagsFromText(text) {
@@ -399,8 +399,9 @@ export function estimateStepLeaf(step, ctx = {}) {
     };
   }
 
-  // ② 无自带标签、无显式规模输入：只能靠任务级/标题推断/通用默认 → 补估（backfill），恒低置信，不进校准。
-  const isBackfill = !hasOwnTags && !hasScaleInput;
+  // ② 无法分类（general）且无自带标签/显式规模输入：只能靠通用默认补估（backfill），恒低置信，不进校准。
+  //    标题能推断出明确类别时继续走公式估算，不当作历史缺记录补估。
+  const isBackfill = cls === 'general' && !hasOwnTags && !hasScaleInput;
   if (isBackfill) {
     const base = bases.bases.general;
     const rawMin = round1(base * 1);
@@ -436,7 +437,7 @@ export function estimateStepLeaf(step, ctx = {}) {
   const lowMin = Math.max(1, Math.floor(estimateMin * spread.lowFactor));
   const highMin = Math.max(estimateMin, Math.ceil(estimateMin * spread.highFactor));
   const sampleCount = bases.counts[cls] || 0;
-  const confidence = sampleCount < 6 || scaleInfo.defaulted || cls === 'general' ? 'low' : 'medium';
+  const confidence = sampleCount < 6 || cls === 'general' ? 'low' : 'medium';
 
   return {
     cls,
@@ -495,7 +496,7 @@ function extractStepSamples(rawSteps, taskId, taskTags, refMs, obsSteps) {
     const ownTags = stepTags.length > 0;
     const hasScaleInput = !scaleInfo.defaulted;
     const manualFallback = cls === 'general' && tags.length === 0 && est > 0;
-    const isBackfill = !ownTags && !hasScaleInput && !manualFallback;
+    const isBackfill = cls === 'general' && !ownTags && !hasScaleInput && !manualFallback;
     const basis = manualFallback ? 'manual' : (isBackfill ? 'backfill' : 'formula');
     const reliable = basis === 'formula' && cls !== 'general';
     let lowConfidence = cls === 'general' || isBackfill;
@@ -667,8 +668,9 @@ export function aggregateStepEstimates(steps, opts = {}) {
     const status = String(leaf.status || '').toLowerCase();
     const finished = DONE_STATUSES.includes(status);
     // 已被 monitor 预算过（带 estimateBasis + estimateMin）就直接复用。
+    // monitor 归一化步骤使用 estimate* 字段名，旧调用方使用 class/confidence 等短字段名，两者都兼容。
     if (leaf.estimateBasis && num(leaf.estimateMin) > 0) {
-      const cls = leaf.class || classifyTags(leaf.tags);
+      const cls = leaf.estimateClass || leaf.class || classifyTags(leaf.tags);
       return {
         id: String(leaf.id || ''),
         title: leaf.title ? String(leaf.title) : undefined,
@@ -679,9 +681,9 @@ export function aggregateStepEstimates(steps, opts = {}) {
         estimateMin: num(leaf.estimateMin),
         lowMin: Math.max(1, num(leaf.estimateLowMin) || num(leaf.estimateMin)),
         highMin: Math.max(num(leaf.estimateMin), num(leaf.estimateHighMin) || num(leaf.estimateMin)),
-        confidence: leaf.confidence || 'low',
-        scale: leaf.scale ?? null,
-        scaleDefaulted: leaf.scaleDefaulted ?? true,
+        confidence: leaf.estimateConfidence || leaf.confidence || 'low',
+        scale: leaf.estimateScale ?? leaf.scale ?? null,
+        scaleDefaulted: leaf.estimateScaleDefaulted ?? leaf.scaleDefaulted ?? true,
         backfill: leaf.estimateBackfill === true,
         finished,
       };
@@ -758,18 +760,17 @@ export function aggregateStepEstimates(steps, opts = {}) {
   const aggregateBasis = basisSet.length === 1 ? basisSet[0] : 'mixed';
   const backfill = stepEstimates.some((s) => s.backfill);
 
-  // 置信度：无未完成叶子 → none；任一未完成叶子手填兜底/补估/general/默认规模/样本少 → low；否则 medium。
+  // 置信度：无未完成叶子 → none；任一未完成叶子手填兜底/补估/general/样本少 → low；否则 medium。
   let confidence = 'none';
   let confidenceNote = '任务已完成，无剩余 ETA。';
   if (unfinished.length) {
     const backfillLeaf = unfinished.find((s) => s.backfill);
-    const weak = backfillLeaf || unfinished.find((s) => s.basis === 'manual' || s.cls === 'general' || s.scaleDefaulted || s.confidence === 'low');
+    const weak = backfillLeaf || unfinished.find((s) => s.basis === 'manual' || s.cls === 'general' || s.confidence === 'low');
     if (weak) {
       confidence = 'low';
       if (weak.backfill) confidenceNote = '含补估步骤（历史未记录标签/估时）：低置信，仅供参考。';
       else if (weak.basis === 'manual') confidenceNote = '含 AI 手填兜底步骤：低置信，仅供参考。';
       else if (weak.cls === 'general') confidenceNote = '含未分类（general）步骤：低置信，仅供参考。';
-      else if (weak.scaleDefaulted) confidenceNote = '含默认规模步骤：低置信，仅供参考。';
       else confidenceNote = `样本少（${weak.cls} n<6）：低置信，仅供参考。`;
     } else {
       confidence = 'medium';
