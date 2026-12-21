@@ -9,7 +9,7 @@
 | `monitor.mjs` | 本机监控服务（默认 `http://127.0.0.1:18741`）：读取 `tasks/*.json` 等进度数据，提供桌面看板 `index.html`，并可选把状态快照推送到云端。 |
 | `index.html` | 桌面端看板页面：标题/品牌名为「任务进度监控程序」，「已完成任务」默认只展示最近 10 个并支持收起/展开（`已完成任务（最近 10 个 / 共 N 个）`）。 |
 | `cloud.mjs` | 云端中转服务（默认 `127.0.0.1:18732`，由 Caddy 反代 `/monitor/*`）：接收本机推送的快照、校验统一账号 token 后返回状态、代理登录/登出/改密到 auth-center、托管 `mobile.html`。状态与健康接口附带 `desktopOnline`（按 `lastSeenAt` 新鲜度判定）。 |
-| `mobile.html` | 手机/平板端页面：统一账号登录 → 最近已完成任务列表（最多 10 个、默认收起、可展开、按更新时间倒序、可选中高亮）与任务卡片列表，2 秒自动刷新，token 失效自动回登录页；顶栏三态为 `已连接 · 最近在线 X` / `电脑端未运行 · 最近在线 X` / `电脑端未连接`。 |
+| `mobile.html` | 手机/平板端页面：统一账号登录 → 最近已完成任务列表（最多 10 个、默认收起、可展开、按更新时间倒序、可选中高亮）与任务卡片列表，2 秒自动刷新，token 失效自动回登录页；顶栏三态为 `电脑端在线 · 最近在线 X` / `电脑端未运行 · 最近在线 X` / `电脑端未连接`；若页面无法访问服务器则显示 `无法连接服务器，正在重连…`（仅表示本机到服务器不可达）。 |
 | `launch-monitor-service.vbs` / `launch-monitor.vbs` / `打开进度窗口.cmd` / `launcher-feedback.ps1` | 后台服务、进度页面入口与点击反馈：隐藏调用 `launcher-feedback.ps1`，显示置顶 WinForms 弹窗反馈「已启动 / 已在运行 / 启动失败 / 已打开 / 已切换」，约 5 秒自动关闭。 |
 | `estimate.mjs` | 时间口径与进度估算逻辑。 |
 | `scripts/` | 敏感信息扫描、Git hooks 安装、自动进度写入与命令包装。 |
@@ -56,7 +56,7 @@ node cloud.mjs              # 本机试跑云端中转（需配 MONITOR_SYNC_KEY
 | `GET /api/v1/health` | 健康检查（是否已有快照、任务数、`desktopOnline`、`lastSeenAt`）。 |
 | `GET /` | 手机端页面 `mobile.html`（页面标题「任务进度监控程序」）。 |
 
-电脑端在线判定：`desktopOnlineAt(now) = lastSeenAt > 0 && now - lastSeenAt <= 阈值`，默认阈值 `DEFAULT_DESKTOP_ONLINE_TIMEOUT_MS = 60000`，可用环境变量 `MONITOR_DESKTOP_ONLINE_TIMEOUT_MS` 覆盖（纯数字为毫秒，数字加 `s` 为秒，非法值回退默认）。云端重启后从 `store.receivedAt` 恢复 `lastSeenAt`；无快照记录时为 `0/false`。手机/平板顶栏三态：在线 `已连接 · 最近在线 X`；离线但有历史记录 `电脑端未运行 · 最近在线 X`；离线且无记录 `电脑端未连接`。
+电脑端在线判定：`desktopOnlineAt(now) = lastSeenAt > 0 && now - lastSeenAt <= 阈值`，默认阈值 `DEFAULT_DESKTOP_ONLINE_TIMEOUT_MS = 60000`，可用环境变量 `MONITOR_DESKTOP_ONLINE_TIMEOUT_MS` 覆盖（纯数字为毫秒，数字加 `s` 为秒，非法值回退默认）。云端重启后从 `store.receivedAt` 恢复 `lastSeenAt`；无快照记录时为 `0/false`。手机/平板顶栏三态：在线 `电脑端在线 · 最近在线 X`；离线但有历史记录 `电脑端未运行 · 最近在线 X`；离线且无记录 `电脑端未连接`；访问服务器失败时显示 `无法连接服务器，正在重连…`，不代表电脑端离线。
 
 ## Android 套壳
 
@@ -82,7 +82,7 @@ node scripts/install-git-hooks.mjs
 - `pre-push`：扫描已跟踪文件并运行 `tests/sensitive-scan-test.mjs`。
 - 统一进度入口：`scripts/progress.mjs`（`start` / `step --agent` / `add-step --parent --agent` / `heartbeat --run --step --agent --phase [--status]` / `run -- <命令>` / `finish` / `current` / `guard`）；AI 不手写 `tasks/`、`runs/` 下的 JSON。`scripts/progress-update.mjs`、`scripts/run-with-progress.mjs` 仅保留兼容（Harness hook / 旧脚本转发壳）；长命令用 `progress.mjs run` 包装，自动写 `doing → done/blocked` 心跳。
 - 时间语义：任务文件 mtime = 台账更新；runs 心跳 mtime = 最后活动（`lastActivityAt = max(任务文件 mtime, 全部 runs 心跳 mtime)`，用于展示/排序/45 秒无活动判定）；noProgress/stalled 由任务文件 mtime 与活跃心跳（非 done/completed/blocked/error/cancelled）续命；模型不写任何时间字段与 `estimateMin`。
-- 手机端：“已连接 · 最近在线 X” 表示本机推送心跳（`lastSeenAt`）；“数据最后变化于 X” 表示快照内容最后变化（`syncedAt`）。
+- 手机端：“电脑端在线 · 最近在线 X” 表示本机推送心跳（`lastSeenAt`）；“数据最后变化于 X” 表示快照内容最后变化（`syncedAt`）。
 - 豆包工作自动活动：`doubao-work-plugin/` 个人插件通过 Hooks 在 `UserPromptSubmit` / `PreToolUse` / `PostToolUse` / `Stop` 时调用 `POST /api/hooks/doubao-work`，只写 `runs/<taskId>/doubao-work-<hash>.json` 心跳（只含白名单字段，不传 prompt/工具输入输出），复用现有台账+runs 综合检测。
 - Trae CN 自动活动：`node scripts/install-trae-hooks.mjs` 把四条命令合并写入全局 `%USERPROFILE%\.trae-cn\hooks.json`（`scripts/trae-hook.mjs`），四个事件 POST 到 `POST /api/hooks/trae`，只写 `runs/<taskId>/trae-<hash>.json` 心跳；与豆包工作方案并存，需在 Trae「设置 > Hooks」启用并选「本地自动运行」，详见 [`docs/hooks-and-progress.md` §2.8](docs/hooks-and-progress.md)。
 - 多软件扩展：所有软件的差异集中在 `hooks/sources.mjs` 注册表，监控端只提供通用端点 `POST /api/hooks/<source>`（`/api/hooks/doubao-work`、`/api/hooks/trae` 是其别名），桥接用 `node scripts/hook-bridge.mjs --source <id>`，安装/查看用 `node scripts/install-hooks.mjs --list|--app <id>`；**新增软件只加注册表配置，不改监控端**，详见 [`docs/hooks-and-progress.md` §2.9](docs/hooks-and-progress.md)。

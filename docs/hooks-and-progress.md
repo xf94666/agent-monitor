@@ -158,9 +158,9 @@ node scripts/progress.mjs guard [--task <taskId>] [--json] [--soft]
 - **最后活动**：`runs/<taskId>/<runId>.json` 心跳文件的 mtime 表示该代理最近一次心跳的时间；归一化后 `lastActivityAt = max(任务文件 mtime, 全部 runs 心跳 mtime)`，用于界面展示、排序与 45 秒无活动（staleCount）判定。noProgress/stalled 的分级兜底由任务文件 mtime 与活跃心跳（status 非 done/completed/blocked/error/cancelled）的最大值决定，已结束心跳不续命；心跳老化后再次写入活跃心跳即自动恢复 running 与 `noProgress=false`。
 - **不写时间字段**：模型与 CLI 都不写 `startedAt` / `doneAt` / `updatedAt` / `createdAt` / `time` / `estimateMin`；时间由 monitor 观察文件 mtime 与 `observations.json` 推导。
 - **手机端连接口径**：
-  - “已连接 · 最近在线 X” 表示本机到云端的推送心跳（`lastSeenAt`）新鲜；
+  - “电脑端在线 · 最近在线 X” 表示本机到云端的推送心跳（`lastSeenAt`）新鲜；
   - “数据最后变化于 X” 表示任务快照内容最后一次变化（`syncedAt`）；
-  - 旧 `syncedAt` 但心跳正常时，只显示“数据最后变化于 …前” + “已连接 · 最近在线 刚刚”，不把旧 `syncedAt` 误当成连接状态；文档与页面不得使用“数据同步于”这一表述。
+  - 旧 `syncedAt` 但心跳正常时，只显示“数据最后变化于 …前” + “电脑端在线 · 最近在线 刚刚”，不把旧 `syncedAt` 误当成连接状态；文档与页面不得使用“数据同步于”这一表述。
 
 ### 2.7 豆包工作 Hooks 自动活动上报（个人插件）
 
