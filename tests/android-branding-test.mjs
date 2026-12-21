@@ -6,7 +6,7 @@
  *
  * 覆盖：
  * - AndroidManifest：application-label 为「任务进度监控程序」；包名 com.agentmonitor.app、
- *   versionName 0.0.5 / versionCode 5 不变；保留 INTERNET / ACCESS_NETWORK_STATE /
+ *   versionName 0.0.6 / versionCode 6；保留 INTERNET / ACCESS_NETWORK_STATE /
  *   REQUEST_INSTALL_PACKAGES 权限与 agentmonitor://auth/callback 深链；
  * - MainActivity：用户可见的更新下载标题为「任务进度监控程序 v…」，源码不再出现旧品牌
  *   「Agent 进度」；配置页徽标为勾选；
@@ -158,8 +158,8 @@ check(/android:label="任务进度监控程序"/.test(mf),
   'Manifest application-label 为「任务进度监控程序」');
 check(!/android:label="Agent 进度"/.test(mf), 'Manifest 不再使用旧品牌「Agent 进度」');
 check(/package="com\.agentmonitor\.app"/.test(mf), '包名保持 com.agentmonitor.app');
-check(/android:versionName="0\.0\.5"/.test(mf), 'versionName 保持 0.0.5');
-check(/android:versionCode="5"/.test(mf), 'versionCode 保持 5');
+check(/android:versionName="0\.0\.6"/.test(mf), 'versionName 为 0.0.6');
+check(/android:versionCode="6"/.test(mf), 'versionCode 为 6');
 for (const perm of ['INTERNET', 'ACCESS_NETWORK_STATE', 'REQUEST_INSTALL_PACKAGES']) {
   check(new RegExp(`android\\.permission\\.${perm}`).test(mf), `Manifest 保留权限 ${perm}`);
 }

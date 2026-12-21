@@ -461,7 +461,7 @@ check(/performUpdateCheck\(true\)/.test(checkUpdateBlock),
 check(/getPackageInfo\(getPackageName\(\),\s*0\)/.test(java),
   '读取当前版本使用 PackageManager getPackageInfo(getPackageName(), 0)');
 check(/versionName/.test(java), '从 packageInfo 取 versionName');
-check(/"0\.0\.5"/.test(java), '版本读取异常/空时回退 "0.0.5"');
+check(/"0\.0\.6"/.test(java), '版本读取异常/空时回退 "0.0.6"');
 check(/static int compareVersions\(String\s+a,\s+String\s+b\)/.test(java) &&
   /UpdateLogic\.compareVersions\(a,\s*b\)/.test(java),
 'MainActivity.compareVersions 委托 UpdateLogic，避免双份实现漂移');
