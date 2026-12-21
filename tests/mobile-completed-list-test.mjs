@@ -48,6 +48,10 @@ for (let n = 1; n <= 14; n++) {
   tasks.push({
     id: 'done-' + n, title: '完成任务 ' + n, project: 'agent-monitor', status: 'completed',
     updatedAt: now - ageMin, lastActivityAt: now - ageMin,
+    initialEstimateMin: n === 14 ? 12 : (n === 13 ? 6 : 5),
+    estimateBasis: n === 13 ? 'backfill' : 'formula',
+    estimateBackfill: n === 13,
+    actualMin: n === 14 ? 9 : (n === 13 ? 4 : 3),
     steps: [{ id: 'd' + n, agent: '执行A', status: 'done', title: '收尾步骤', estimateMin: 2, actualMin: 3 }],
     history: [],
   });
@@ -152,6 +156,7 @@ async function readCompleted(cdp) {
       count: head ? head.querySelector('.completed-count').textContent : '',
       ids: items.map(it => it.getAttribute('data-completed-task')),
       titles: items.map(it => it.querySelector('.completed-item-title').textContent),
+      subs: items.map(it => it.querySelector('.completed-item-sub') ? it.querySelector('.completed-item-sub').textContent : ''),
       activeIds: items.filter(it => it.classList.contains('active')).map(it => it.getAttribute('data-completed-task')),
       detailId: detail ? detail.getAttribute('data-id') : '',
       detailTitle: detail ? (detail.querySelector('[data-role="td-title"]') || {}).textContent : ''
@@ -256,6 +261,8 @@ async function main() {
     check('02 按最近更新时间倒序', c.ids.join(',') === expectTop10.join(','), JSON.stringify(c.ids));
     check('02 第 11 个及更早任务不出现', !c.ids.includes('done-4') && !c.ids.includes('done-1'), JSON.stringify(c.ids));
     check('02 计数文案保持「最近 10 个 / 共 14 个」', c.count === '最近 10 个 / 共 14 个', JSON.stringify(c));
+    check('02 已完成任务显示预估与实际用时', /预估 12 分/.test(c.subs[0]) && /实际 9 分/.test(c.subs[0]), c.subs[0]);
+    check('02 已完成补估任务显示补估与实际用时', /补估 6 分/.test(c.subs[1]) && /实际 4 分/.test(c.subs[1]), c.subs[1]);
     await shoot(cdp, 'mobile-completed-expanded-390x844.png');
     await shootTall(cdp, 390, 2600, true, 'mobile-completed-expanded-390x844-tall.png');
     await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
